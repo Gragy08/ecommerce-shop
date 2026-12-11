@@ -90,7 +90,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   if (res.headersSent) {
     return next(err);
   }
-  const isJson = req.xhr || (req.headers.accept && req.headers.accept.includes("application/json"));
+  const isJson = req.is("application/json") || req.xhr || (req.headers.accept && req.headers.accept.includes("application/json"));
   if (isJson) {
     res.status(500).json({
       code: "error",

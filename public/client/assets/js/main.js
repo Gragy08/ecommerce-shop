@@ -2678,11 +2678,18 @@ if(buttonOrder) {
     fetch(`/order/create`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
       },
       body: JSON.stringify(dataFinal)
     })
-      .then(res => res.json())
+      .then(async res => {
+        const contentType = res.headers.get("content-type") || "";
+        if(!contentType.includes("application/json")) {
+          throw new Error("Máy chủ trả về phản hồi không hợp lệ. Vui lòng thử lại.");
+        }
+        return await res.json();
+      })
       .then(data => {
         if(data.code == "error") {
           notyf.error(data.message);
@@ -2719,6 +2726,10 @@ if(buttonOrder) {
               break;
           }
         }
+      })
+      .catch(error => {
+        console.error("Không thể tạo đơn hàng:", error);
+        notyf.error(error.message || "Không thể tạo đơn hàng. Vui lòng thử lại.");
       })
   })
 }

@@ -23,7 +23,7 @@ export const createPost = async (req: Request, res: Response) => {
   const dataFinal: any = {};
 
   // Thêm userId
-  dataFinal.userId = res.locals.accountUser.id || "";
+  dataFinal.userId = res.locals.accountUser?.id || "";
 
   // Thêm code
   let code = "";
