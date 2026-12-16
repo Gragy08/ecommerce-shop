@@ -346,7 +346,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (typeof drawNotify !== "undefined") {
           drawNotify("success", data.message);
         }
-        window.location.href = `/${pathAdmin}/inventory/receipt`;
+        window.location.reload();
       } else {
         if (typeof notyf !== "undefined") {
           notyf.error(data.message || "Lỗi tạo phiếu nhập kho!");

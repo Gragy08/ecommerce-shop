@@ -86,10 +86,12 @@ block script
           });
           const data = await res.json();
           if (data.code === 'success') {
-            notyf.success(data.message);
-            setTimeout(() => {
-              window.location.href = `/${pathAdmin}/wholesale/registrations`;
-            }, 700);
+            if (typeof drawNotify !== 'undefined') {
+              drawNotify('success', data.message);
+            } else {
+              notyf.success(data.message);
+            }
+            window.location.reload();
           } else {
             notyf.error(data.message || 'Có lỗi xảy ra!');
           }

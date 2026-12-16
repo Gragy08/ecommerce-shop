@@ -114,7 +114,7 @@ if(articleCreateCategoryForm) {
 
           if(data.code == "success") {
             drawNotify(data.code, data.message);
-            window.location.href = `/${pathAdmin}/article/category`;
+            location.reload();
           }
         })
     });
@@ -697,7 +697,7 @@ if(articleCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/article/list`;
+            location.reload();
           }
         })
     })
@@ -799,7 +799,7 @@ if(roleCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/role/list`;
+            location.reload();
           }
         })
     })
@@ -939,7 +939,7 @@ if(accountAdminCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/account-admin/list`;
+            location.reload();
           }
         })
     })
@@ -1235,7 +1235,7 @@ if(productCreateCategoryForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/product/category`;
+            location.reload();
           }
         })
     })
@@ -1431,7 +1431,7 @@ if(productCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/product/list`;
+            location.reload();
           }
         })
     })
@@ -1741,7 +1741,7 @@ if(productCreateAttributeForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/product/attribute`;
+            location.reload();
           }
         })
     })
@@ -2294,7 +2294,7 @@ if(couponCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/coupon/list`;
+            location.reload();
           }
         })
     })
@@ -2838,7 +2838,7 @@ if(blockCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/block/list`;
+            location.reload();
           }
         })
     })
@@ -3003,7 +3003,7 @@ if(templateCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            window.location.href = `/${pathAdmin}/template/list`;
+            location.reload();
           }
         })
     })
@@ -3110,7 +3110,7 @@ if (supplierCreateForm) {
           notyf.error(data.message);
         } else if (data.code === "success") {
           drawNotify("success", data.message);
-          window.location.href = `/${pathAdmin}/supplier/list`;
+          location.reload();
         }
       } catch (err) {
         notyf.error("Lỗi kết nối máy chủ!");
@@ -3201,7 +3201,7 @@ if (customerCreateForm) {
           notyf.error(data.message);
         } else if (data.code === "success") {
           drawNotify("success", data.message);
-          window.location.href = `/${pathAdmin}/customer/list`;
+          location.reload();
         }
       } catch (err) {
         notyf.error("Lỗi kết nối máy chủ!");
