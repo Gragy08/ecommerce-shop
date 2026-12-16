@@ -779,6 +779,73 @@ export const editAttributePatch = async (req: Request, res: Response) => {
   }
 }
 
+export const addAttributeOptionPost = async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id;
+    const rawLabel = String(req.body.label || "").trim();
+    if (!rawLabel) {
+      res.json({
+        code: "error",
+        message: "Vui lòng nhập tên giá trị thuộc tính!"
+      });
+      return;
+    }
+
+    const attr: any = await AttributeProduct.findOne({
+      _id: id,
+      deleted: false
+    });
+
+    if (!attr) {
+      res.json({
+        code: "error",
+        message: "Thuộc tính không tồn tại!"
+      });
+      return;
+    }
+
+    const rawValue = String(req.body.value || "").trim();
+    const optionValue = rawValue || slugify(rawLabel, {
+      replacement: '-',
+      lower: true,
+      locale: 'vi',
+      strict: true
+    }) || rawLabel;
+
+    const options = Array.isArray(attr.options) ? attr.options : [];
+    const exists = options.some(
+      (o: any) =>
+        String(o.label || "").trim().toLowerCase() === rawLabel.toLowerCase() ||
+        String(o.value || "").trim().toLowerCase() === optionValue.toLowerCase()
+    );
+
+    if (exists) {
+      res.json({
+        code: "error",
+        message: `Giá trị "${rawLabel}" đã tồn tại trong thuộc tính "${attr.name}"!`
+      });
+      return;
+    }
+
+    const newOption = { label: rawLabel, value: optionValue };
+    options.push(newOption);
+    attr.options = options;
+    await attr.save();
+
+    res.json({
+      code: "success",
+      message: `Đã thêm giá trị "${rawLabel}" vào "${attr.name}"!`,
+      option: newOption
+    });
+  } catch (error) {
+    console.log(error);
+    res.json({
+      code: "error",
+      message: "Không thể thêm giá trị thuộc tính!"
+    });
+  }
+}
+
 export const deleteAttributePatch = async (req: Request, res: Response) => {
   try {
     const id = req.params.id;

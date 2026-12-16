@@ -36,7 +36,7 @@ export const detail = async (req: Request, res: Response) => {
     const chatRoomDetail = await ChatRoom.findOne(findRoom);
 
     if(!chatRoomDetail) {
-      res.redirect('/admin/dashboard');
+      res.redirect(`/${pathAdmin}/dashboard`);
       return;
     }
 
@@ -46,7 +46,7 @@ export const detail = async (req: Request, res: Response) => {
     });
 
     if(!infoUser) {
-      res.redirect('/admin/dashboard');
+      res.redirect(`/${pathAdmin}/dashboard`);
       return;
     }
 
@@ -80,7 +80,7 @@ export const detail = async (req: Request, res: Response) => {
       chatMessages: chatMessages
     });
   } catch (error) {
-    res.redirect('/admin/dashboard');
+    res.redirect(`/${pathAdmin}/dashboard`);
   }
 }
 
@@ -272,7 +272,7 @@ export const rate = async (req: Request, res: Response) => {
       ratingList: ratingList
     });
   } catch (error) {
-    res.redirect('/admin/dashboard');
+    res.redirect(`/${pathAdmin}/dashboard`);
   }
 }
 

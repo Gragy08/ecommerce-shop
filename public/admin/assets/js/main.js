@@ -114,7 +114,7 @@ if(articleCreateCategoryForm) {
 
           if(data.code == "success") {
             drawNotify(data.code, data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/article/category`;
           }
         })
     });
@@ -697,7 +697,7 @@ if(articleCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/article/list`;
           }
         })
     })
@@ -799,7 +799,7 @@ if(roleCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/role/list`;
           }
         })
     })
@@ -939,7 +939,7 @@ if(accountAdminCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/account-admin/list`;
           }
         })
     })
@@ -1235,7 +1235,7 @@ if(productCreateCategoryForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/product/category`;
           }
         })
     })
@@ -1431,7 +1431,7 @@ if(productCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/product/list`;
           }
         })
     })
@@ -1741,7 +1741,7 @@ if(productCreateAttributeForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/product/attribute`;
           }
         })
     })
@@ -1792,51 +1792,123 @@ if(productEditAttributeForm) {
 }
 // End Product Edit Attribute Form
 
-// button-render-variant
+// button-render-variant (Chọn giá trị thành phần từng thuộc tính giống shop-thanhtien)
 const generateVariants = (attributes) => {
-  // Bước 1: Lấy ra danh sách các lựa chọn (options) cho từng thuộc tính
+  if (!attributes.length) return [];
+  // Bước 1: Lấy ra danh sách các lựa chọn (options) đã chọn cho từng thuộc tính
   const optionList = attributes.map((attribute, attrIdx) =>
-    attribute.options.map(option => ({
+    (attribute.options || []).map(option => ({
       attrId: attribute._id,
       attrType: attribute.type,
       attrName: attribute.name,
       label: option.label,
       value: option.value,
-      index: attrIdx, // Thêm index để theo dõi vị trí thuộc tính
+      index: attrIdx,
     }))
-  )
+  );
+
+  if (optionList.some(opts => opts.length === 0)) return [];
 
   // Bước 2: Tạo ra tổ hợp các biến thể
   const variantList = optionList.reduce((a, b) => a.flatMap(x => b.map(y => [...x, y])), [[]]);
 
   return variantList;
-}
+};
 
 const buttonRenderVariant = document.querySelector("[button-render-variant]");
-if(buttonRenderVariant) {
-  buttonRenderVariant.addEventListener("click", () => {
-    const attr = buttonRenderVariant.getAttribute("button-render-variant");
-    const idList = getCheckboxList(attr);
-    const attributeListChecked = attributeList.filter(item => idList.includes(item._id));
-    const variantList = generateVariants(attributeListChecked);
-    // console.log(variantList);
+if (buttonRenderVariant && typeof attributeList !== "undefined") {
+  const attrNameKey = buttonRenderVariant.getAttribute("button-render-variant");
+  const attrCheckboxWrapper = document.querySelector(`[checkbox-list="${attrNameKey}"]`);
+  const selectedAttributeValuesBox = document.querySelector("#selectedAttributeValuesBox");
+  const variantTable = document.querySelector("[variant-table]");
 
-    // Lấy ra bảng
-    const variantTable = document.querySelector("[variant-table]");
+  // Map<attrId, Set<optionValue>> lưu các thành phần được chọn cho từng thuộc tính
+  const pickedOptionsByAttr = new Map();
+
+  // Khởi tạo sẵn các option đã dùng nếu đang ở trang Sửa sản phẩm (existingVariants)
+  if (typeof existingVariants !== "undefined" && Array.isArray(existingVariants) && existingVariants.length > 0) {
+    existingVariants.forEach((variant) => {
+      (variant.attributeValue || []).forEach((av) => {
+        const aid = String(av.attrId || "");
+        if (!aid) return;
+        if (!pickedOptionsByAttr.has(aid)) pickedOptionsByAttr.set(aid, new Set());
+        if (av.value !== undefined && av.value !== null) {
+          pickedOptionsByAttr.get(aid).add(String(av.value));
+        }
+      });
+    });
+  }
+
+  // Đọc dữ liệu đang nhập trên bảng biến thể hiện tại để không bị mất giá/tồn khi chọn thêm chip
+  const snapshotCurrentVariantRows = () => {
+    const map = new Map();
+    if (!variantTable) return map;
+    variantTable.querySelectorAll("tbody tr").forEach((tr) => {
+      const attrInput = tr.querySelector("[attribute-value]");
+      if (!attrInput) return;
+      try {
+        const vals = JSON.parse(attrInput.value);
+        const key = vals.map((v) => `${v.attrId}:${v.value}`).sort().join("|");
+        const statusInput = tr.querySelector("input.form-check-input");
+        map.set(key, {
+          status: statusInput ? statusInput.checked : true,
+          priceWholeSale: tr.querySelector("[price-whole-sale]")?.value ?? "",
+          priceOld: tr.querySelector("[price-old]")?.value ?? "",
+          priceNew: tr.querySelector("[price-new]")?.value ?? "",
+          stock: tr.querySelector("[stock]")?.value ?? ""
+        });
+      } catch (_e) {}
+    });
+    return map;
+  };
+
+  const renderVariantsTable = (showMissingWarning = false) => {
+    const idList = getCheckboxList(attrNameKey);
+    const attributeListChecked = attributeList.filter(item => idList.includes(String(item._id)));
+
+    if (!variantTable) return;
+    const variantHead = variantTable.querySelector("thead tr");
+    const variantBody = variantTable.querySelector("tbody");
+
+    if (attributeListChecked.length === 0) {
+      variantHead.innerHTML = "";
+      variantBody.innerHTML = "";
+      return;
+    }
+
+    // Lọc chỉ lấy các option đã được tích chọn cho từng thuộc tính
+    const filteredAttributes = [];
+    for (const item of attributeListChecked) {
+      const aid = String(item._id);
+      const pickedSet = pickedOptionsByAttr.get(aid) || new Set();
+      const pickedOpts = (item.options || []).filter((o) => pickedSet.has(String(o.value)));
+      if (pickedOpts.length === 0) {
+        if (showMissingWarning && typeof notyf !== "undefined") {
+          notyf.error(`Vui lòng chọn ít nhất 1 giá trị cho thuộc tính "${item.name}"!`);
+        }
+        variantHead.innerHTML = "";
+        variantBody.innerHTML = `
+          <tr>
+            <td class="text-muted text-center py-3">
+              Hãy chọn ít nhất 1 thành phần cho thuộc tính <strong>${item.name}</strong> ở phía trên để sinh biến thể.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+      filteredAttributes.push({ ...item, options: pickedOpts });
+    }
+
+    const existingSnapshot = snapshotCurrentVariantRows();
+    const variantList = generateVariants(filteredAttributes);
 
     // Hiển thị tiêu đề cột
-    const variantHead = variantTable.querySelector("thead tr");
-    let variantHeadHTML = "";
+    let variantHeadHTML = `<th scope="col">Trạng thái</th>`;
+    filteredAttributes.forEach(item => {
+      variantHeadHTML += `<th scope="col">${item.name}</th>`;
+    });
     variantHeadHTML += `
-      <th scope="col">Trạng thái</th>
-    `;
-    attributeListChecked.forEach(item => {
-      variantHeadHTML += `
-        <th scope="col">${item.name}</th>
-      `;
-    })
-    variantHeadHTML += `
-      <th scope="col">Giá kênh sĩ</th>
+      <th scope="col">Giá kênh sỉ</th>
       <th scope="col">Giá kênh lẻ (cũ)</th>
       <th scope="col">Giá kênh lẻ (mới)</th>
       <th scope="col">Còn lại</th>
@@ -1844,62 +1916,238 @@ if(buttonRenderVariant) {
     variantHead.innerHTML = variantHeadHTML;
 
     // Hiển thị các hàng
-    const variantBody = variantTable.querySelector("tbody");
-    const priceWholeSale = document.querySelector(`[name="priceWholeSale"]`).value;
-    const priceOld = document.querySelector(`[name="priceOld"]`).value;
-    const priceNew = document.querySelector(`[name="priceNew"]`).value;
+    const defaultWholeSale = document.querySelector(`[name="priceWholeSale"]`)?.value || "";
+    const defaultPriceOld = document.querySelector(`[name="priceOld"]`)?.value || "";
+    const defaultPriceNew = document.querySelector(`[name="priceNew"]`)?.value || "";
     let variantBodyHTML = "";
+
     variantList.forEach(variant => {
+      const key = variant.map((v) => `${v.attrId}:${v.value}`).sort().join("|");
+      const prev = existingSnapshot.get(key);
+      const checkedAttr = prev ? (prev.status ? "checked" : "") : "checked";
+      const valWholeSale = prev ? prev.priceWholeSale : defaultWholeSale;
+      const valOld = prev ? prev.priceOld : defaultPriceOld;
+      const valNew = prev ? prev.priceNew : defaultPriceNew;
+      const valStock = prev ? prev.stock : "";
+
       const variantJSON = JSON.stringify(variant).replaceAll(`"`, `&quot;`);
       let tr = "<tr>";
       tr += `
         <td>
           <div class="form-check form-switch form-switch-success">
-            <input class="form-check-input" type="checkbox" checked="">
+            <input class="form-check-input" type="checkbox" ${checkedAttr}>
           </div>
           <input class="d-none" attribute-value value="${variantJSON}" />
         </td>
       `;
       variant.forEach(item => {
-        // Hiển thị input cho Color, static text cho các attribute khác
-        if(item.attrName == "Color") {
-             tr += `
+        if (item.attrName === "Color" || item.attrName === "Màu sắc" || item.attrType === "color") {
+          tr += `
             <td>
-                <input 
-                  type="text" 
-                  class="form-control" 
-                  value="${item.label}"
-                  name="variant_label_edit"
-                  data-attr-index="${item.index}"
-                  data-attr-name="${item.attrName}"
-                >
+              <input
+                type="text"
+                class="form-control"
+                value="${String(item.label).replaceAll('"', '&quot;')}"
+                name="variant_label_edit"
+                data-attr-index="${item.index}"
+                data-attr-name="${item.attrName}"
+              >
             </td>
           `;
         } else {
-             tr += `
-            <td>${item.label}</td>
-          `;
+          tr += `<td>${item.label}</td>`;
         }
-      })
+      });
       tr += `
         <td>
-          <input class="form-control" type="number" value="${priceWholeSale}" price-whole-sale>
+          <input class="form-control" type="number" value="${valWholeSale}" price-whole-sale>
         </td>
         <td>
-          <input class="form-control" type="number" value="${priceOld}" price-old>
+          <input class="form-control" type="number" value="${valOld}" price-old>
         </td>
         <td>
-          <input class="form-control" type="number" value="${priceNew}" price-new>
+          <input class="form-control" type="number" value="${valNew}" price-new>
         </td>
         <td>
-          <input class="form-control" type="number" stock>
+          <input class="form-control" type="number" value="${valStock}" stock>
         </td>
       `;
       tr += "</tr>";
       variantBodyHTML += tr;
-    })
+    });
     variantBody.innerHTML = variantBodyHTML;
-  })
+  };
+
+  const renderAttributeValuePickers = () => {
+    if (!selectedAttributeValuesBox) return;
+    const idList = getCheckboxList(attrNameKey);
+    const selectedAttrs = attributeList.filter((item) => idList.includes(String(item._id)));
+
+    if (!selectedAttrs.length) {
+      selectedAttributeValuesBox.innerHTML = `
+        <div class="p-2 bg-light border rounded small text-muted">
+          Tích chọn thuộc tính phía trên, sau đó chọn đúng các giá trị cần thiết để chỉ sinh ra các biến thể mong muốn.
+        </div>
+      `;
+      return;
+    }
+
+    selectedAttributeValuesBox.innerHTML = selectedAttrs
+      .map((attr) => {
+        const attrId = String(attr._id);
+        if (!pickedOptionsByAttr.has(attrId)) {
+          pickedOptionsByAttr.set(attrId, new Set());
+        }
+        const pickedSet = pickedOptionsByAttr.get(attrId);
+        const options = attr.options || [];
+
+        const chipsHtml = options
+          .map((opt) => {
+            const optVal = String(opt.value);
+            const isPicked = pickedSet.has(optVal);
+            return `
+              <button type="button"
+                class="btn btn-sm ${isPicked ? "btn-primary fw-semibold" : "btn-outline-secondary"} attr-val-chip"
+                data-attr-id="${attrId}"
+                data-opt-value="${optVal.replaceAll('"', "&quot;")}">
+                ${isPicked ? '<i class="fa-solid fa-check me-1"></i>' : ""}${opt.label}
+              </button>
+            `;
+          })
+          .join("");
+
+        return `
+          <div class="card border border-primary-subtle mb-2" data-picker-attr-id="${attrId}">
+            <div class="card-header bg-primary-subtle py-1 px-2 d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="small fw-bold text-primary">
+                Chọn thành phần cho "${attr.name}" (${pickedSet.size}/${options.length}):
+              </span>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-pick-all-opts" data-attr-id="${attrId}">[Chọn hết]</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-danger btn-clear-all-opts" data-attr-id="${attrId}">[Bỏ hết]</button>
+              </div>
+            </div>
+            <div class="card-body p-2">
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                ${chipsHtml || '<span class="text-muted small">Chưa có giá trị nào.</span>'}
+              </div>
+              <div class="input-group input-group-sm" style="max-width: 460px;">
+                <input type="text" class="form-control quick-add-opt-input" data-attr-id="${attrId}" placeholder="Chưa có giá trị cần dùng? Nhập thêm nhanh...">
+                <button type="button" class="btn btn-outline-primary btn-quick-add-opt" data-attr-id="${attrId}">
+                  <i class="fa-solid fa-plus me-1"></i>Thêm giá trị
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Bấm chọn/bỏ từng thành phần
+    selectedAttributeValuesBox.querySelectorAll(".attr-val-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const attrId = btn.dataset.attrId;
+        const optVal = btn.dataset.optValue;
+        const set = pickedOptionsByAttr.get(attrId) || new Set();
+        if (set.has(optVal)) set.delete(optVal);
+        else set.add(optVal);
+        pickedOptionsByAttr.set(attrId, set);
+        renderAttributeValuePickers();
+        renderVariantsTable(false);
+      });
+    });
+
+    // Chọn tất cả
+    selectedAttributeValuesBox.querySelectorAll(".btn-pick-all-opts").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const attrId = btn.dataset.attrId;
+        const attr = attributeList.find((a) => String(a._id) === attrId);
+        if (!attr) return;
+        pickedOptionsByAttr.set(attrId, new Set((attr.options || []).map((o) => String(o.value))));
+        renderAttributeValuePickers();
+        renderVariantsTable(false);
+      });
+    });
+
+    // Bỏ chọn hết
+    selectedAttributeValuesBox.querySelectorAll(".btn-clear-all-opts").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const attrId = btn.dataset.attrId;
+        pickedOptionsByAttr.set(attrId, new Set());
+        renderAttributeValuePickers();
+        renderVariantsTable(false);
+      });
+    });
+
+    // Thêm nhanh giá trị mới vào thuộc tính ngay tại trang tạo/sửa sản phẩm
+    selectedAttributeValuesBox.querySelectorAll(".btn-quick-add-opt").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const attrId = btn.dataset.attrId;
+        const input = selectedAttributeValuesBox.querySelector(`.quick-add-opt-input[data-attr-id="${attrId}"]`);
+        const label = input?.value.trim() || "";
+        if (!label) return;
+
+        btn.disabled = true;
+        try {
+          const response = await fetch(`/${pathAdmin}/product/attribute/add-option/${attrId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ label })
+          });
+          const data = await response.json();
+          if (data.code !== "success") {
+            if (typeof notyf !== "undefined") notyf.error(data.message || "Không thể thêm giá trị!");
+            return;
+          }
+
+          const attr = attributeList.find((a) => String(a._id) === attrId);
+          if (attr && data.option) {
+            attr.options = attr.options || [];
+            attr.options.push(data.option);
+            const set = pickedOptionsByAttr.get(attrId) || new Set();
+            set.add(String(data.option.value));
+            pickedOptionsByAttr.set(attrId, set);
+          }
+          if (typeof notyf !== "undefined") notyf.success(data.message);
+          renderAttributeValuePickers();
+          renderVariantsTable(false);
+        } catch (_err) {
+          if (typeof notyf !== "undefined") notyf.error("Lỗi kết nối khi thêm giá trị!");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    selectedAttributeValuesBox.querySelectorAll(".quick-add-opt-input").forEach((input) => {
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const attrId = input.dataset.attrId;
+          selectedAttributeValuesBox.querySelector(`.btn-quick-add-opt[data-attr-id="${attrId}"]`)?.click();
+        }
+      });
+    });
+  };
+
+  // Khi tích / bỏ tích thuộc tính -> tự động cập nhật khung chọn thành phần
+  if (attrCheckboxWrapper) {
+    attrCheckboxWrapper.addEventListener("change", (e) => {
+      if (e.target && e.target.matches('input[type="checkbox"]')) {
+        renderAttributeValuePickers();
+        renderVariantsTable(false);
+      }
+    });
+  }
+
+  // Nút "Tạo biến thể" giữ nguyên cho phép bấm sinh / làm mới lại bảng biến thể
+  buttonRenderVariant.addEventListener("click", () => {
+    renderAttributeValuePickers();
+    renderVariantsTable(true);
+  });
+
+  // Hiển thị ngay khung chọn thành phần lúc tải trang
+  renderAttributeValuePickers();
 }
 // End button-render-variant
 
@@ -2046,7 +2294,7 @@ if(couponCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/coupon/list`;
           }
         })
     })
@@ -2590,7 +2838,7 @@ if(blockCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/block/list`;
           }
         })
     })
@@ -2755,7 +3003,7 @@ if(templateCreateForm) {
 
           if(data.code == "success") {
             drawNotify("success", data.message);
-            location.reload();
+            window.location.href = `/${pathAdmin}/template/list`;
           }
         })
     })

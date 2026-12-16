@@ -96,11 +96,13 @@ block main
               label.form-label Danh sách thuộc tính
               div(class="checkbox-list" checkbox-list="attributes")
                 +checkbox-list(attributeList, 0, productDetail.attributes)
-              span.btn.btn-outline-info.mt-1(
+              #selectedAttributeValuesBox.mt-2
+              span.btn.btn-outline-info.mt-2(
                 button-render-variant="attributes"
               ) Tạo biến thể
               script.
                 const attributeList = !{JSON.stringify(attributeList)};
+                const existingVariants = !{JSON.stringify(productDetail.variants || [])};
           .col-md-12.col-lg-12
             .mb-3
               label.form-label Danh sách biến thể

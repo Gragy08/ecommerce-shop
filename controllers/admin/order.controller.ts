@@ -1316,6 +1316,284 @@ export const editPatch = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+// [PATCH] /admin/order/bulk-update — Cập nhật hàng loạt trạng thái đơn hàng & trạng thái thanh toán
+export const bulkUpdatePatch = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawIds = Array.isArray(req.body.orderIds) ? req.body.orderIds : [];
+    const orderIds = rawIds.filter((id: any) => mongoose.isValidObjectId(String(id)));
+    const nextOrderStatus = typeof req.body.orderStatus === "string" ? req.body.orderStatus.trim() : "";
+    const nextPaymentStatus = typeof req.body.paymentStatus === "string" ? req.body.paymentStatus.trim() : "";
+
+    if (orderIds.length === 0) {
+      res.json({
+        code: "error",
+        message: "Vui lòng chọn ít nhất một đơn hàng!"
+      });
+      return;
+    }
+
+    const validOrderStatuses = ["pending", "confirmed", "shipping", "completed", "cancelled", "returned"];
+    const validPaymentStatuses = ["unpaid", "partially_paid", "paid", "refunded"];
+
+    if (!nextOrderStatus && !nextPaymentStatus) {
+      res.json({
+        code: "error",
+        message: "Vui lòng chọn trạng thái đơn hàng hoặc trạng thái thanh toán cần cập nhật!"
+      });
+      return;
+    }
+
+    if (nextOrderStatus && !validOrderStatuses.includes(nextOrderStatus)) {
+      res.json({ code: "error", message: "Trạng thái đơn hàng không hợp lệ!" });
+      return;
+    }
+
+    if (nextPaymentStatus && !validPaymentStatuses.includes(nextPaymentStatus)) {
+      res.json({ code: "error", message: "Trạng thái thanh toán không hợp lệ!" });
+      return;
+    }
+
+    const rawAdminId = (req as any).adminId;
+    const validAdminObjectId =
+      rawAdminId && mongoose.isValidObjectId(rawAdminId)
+        ? new mongoose.Types.ObjectId(rawAdminId)
+        : undefined;
+
+    const orders: any[] = await Order.find({
+      _id: { $in: orderIds },
+      deleted: false
+    });
+
+    let updatedCount = 0;
+    const updatedCodes: string[] = [];
+    const errors: string[] = [];
+
+    for (const order of orders) {
+      await enrichOrderItemsMetadata(order);
+
+      const targetOrderStatus = nextOrderStatus || order.orderStatus;
+      const targetPaymentStatus =
+        targetOrderStatus === "returned"
+          ? "refunded"
+          : (nextPaymentStatus || order.paymentStatus);
+
+      // BR-05: Không cho quay ngược đơn đã hoàn thành
+      if (
+        order.orderStatus === "completed" &&
+        targetOrderStatus !== "completed" &&
+        targetOrderStatus !== "returned"
+      ) {
+        errors.push(`${order.code}: Đơn đã hoàn thành không thể quay ngược trạng thái.`);
+        continue;
+      }
+
+      // BR-05: Không cho chuyển đơn đã thanh toán về chưa thanh toán
+      if (order.paymentStatus === "paid" && targetPaymentStatus === "unpaid") {
+        errors.push(`${order.code}: Không thể chuyển đơn đã thanh toán về chưa thanh toán.`);
+        continue;
+      }
+
+      const isMovingToExport = ["shipping", "completed"].includes(targetOrderStatus);
+      const isMovingToRollback = ["cancelled", "returned"].includes(targetOrderStatus);
+
+      // BR-04: Xuất kho nếu chuyển sang shipping / completed mà chưa trừ kho
+      if (isMovingToExport && !order.stockDeducted) {
+        let validationErr = "";
+        const allOrderImeis = new Set<string>();
+
+        for (const item of order.items as any[]) {
+          if (item.inventoryType === "imei") {
+            const qty = Number(item.quantity) || 1;
+            const imeis: string[] = Array.isArray(item.identifiers) ? item.identifiers : [];
+            if (imeis.length !== qty) {
+              validationErr = `${order.code}: Sản phẩm "${item.name}" cần gán đủ ${qty} mã IMEI trong chi tiết đơn trước khi xuất giao.`;
+              break;
+            }
+            for (const imei of imeis) {
+              if (allOrderImeis.has(imei)) {
+                validationErr = `${order.code}: Trùng mã IMEI "${imei}" trong đơn.`;
+                break;
+              }
+              allOrderImeis.add(imei);
+              const invDoc = await InventoryItem.findOne({ identifier: imei, deleted: false }).lean();
+              if (!invDoc || (invDoc.status !== "available" && String(invDoc.soldOrderId || "") !== String(order._id))) {
+                validationErr = `${order.code}: Mã IMEI "${imei}" không khả dụng trong kho.`;
+                break;
+              }
+            }
+            if (validationErr) break;
+          } else if (item.inventoryType === "quantity" && item.variantId) {
+            const qty = Number(item.quantity) || 1;
+            const variant = await ProductVariant.findById(item.variantId).select("stock sku").lean();
+            if (variant && Number(variant.stock || 0) < qty) {
+              validationErr = `${order.code}: Sản phẩm "${item.name}" không đủ tồn kho (còn ${variant.stock || 0}, cần ${qty}).`;
+              break;
+            }
+          }
+        }
+
+        if (validationErr) {
+          errors.push(validationErr);
+          continue;
+        }
+
+        // Thực hiện trừ kho
+        for (const item of order.items as any[]) {
+          if (item.inventoryType === "imei") {
+            const imeis: string[] = Array.isArray(item.identifiers) ? item.identifiers : [];
+            for (const imei of imeis) {
+              const invDoc = await InventoryItem.findOne({ identifier: imei, deleted: false }).lean();
+              if (invDoc && invDoc.status !== "sold") {
+                const logEntry: any = {
+                  fromStatus: invDoc.status || "available",
+                  toStatus: "sold",
+                  reason: "Xuất bán hàng loạt theo đơn hàng",
+                  note: `Đơn hàng ${order.code}`,
+                  updatedAt: new Date()
+                };
+                if (validAdminObjectId) logEntry.updatedBy = validAdminObjectId;
+                await InventoryItem.updateOne(
+                  { _id: invDoc._id },
+                  {
+                    $set: { status: "sold", soldOrderId: order._id, soldAt: new Date() },
+                    $push: { statusLogs: logEntry }
+                  }
+                );
+              }
+            }
+            if (item.variantId) {
+              const availCount = await InventoryItem.countDocuments({
+                variantId: item.variantId,
+                status: "available",
+                deleted: false
+              });
+              await ProductVariant.updateOne({ _id: item.variantId }, { stock: availCount });
+            }
+            if (item.productId) await syncStockToProduct(String(item.productId));
+          } else if (item.inventoryType === "quantity" && item.variantId) {
+            const qty = Number(item.quantity) || 1;
+            await ProductVariant.updateOne({ _id: item.variantId }, { $inc: { stock: -qty } });
+            if (item.productId) await syncStockToProduct(String(item.productId));
+          }
+        }
+        order.stockDeducted = true;
+      }
+
+      // BR-05: Hoàn kho tự động nếu hủy/trả đơn đã trừ kho
+      if (isMovingToRollback && order.stockDeducted) {
+        for (const item of order.items as any[]) {
+          if (item.inventoryType === "imei") {
+            const imeis: string[] = Array.isArray(item.identifiers) ? item.identifiers : [];
+            const invDocs = await InventoryItem.find({
+              $or: [
+                { soldOrderId: order._id },
+                ...(imeis.length > 0 ? [{ identifier: { $in: imeis } }] : [])
+              ],
+              deleted: false
+            }).lean();
+
+            for (const invDoc of invDocs) {
+              if (invDoc.status === "sold" || invDoc.status === "warranty") {
+                const logEntry: any = {
+                  fromStatus: invDoc.status,
+                  toStatus: "available",
+                  reason: targetOrderStatus === "returned" ? "Trả hàng hàng loạt hoàn kho" : "Hủy đơn hàng loạt hoàn kho",
+                  note: `Đơn ${order.code}`,
+                  updatedAt: new Date()
+                };
+                if (validAdminObjectId) logEntry.updatedBy = validAdminObjectId;
+                await InventoryItem.updateOne(
+                  { _id: invDoc._id },
+                  {
+                    $set: { status: "available", soldOrderId: null, soldAt: null },
+                    $push: { statusLogs: logEntry }
+                  }
+                );
+              }
+            }
+            if (item.variantId) {
+              const availCount = await InventoryItem.countDocuments({
+                variantId: item.variantId,
+                status: "available",
+                deleted: false
+              });
+              await ProductVariant.updateOne({ _id: item.variantId }, { stock: availCount });
+            }
+            if (item.productId) await syncStockToProduct(String(item.productId));
+          } else if (item.inventoryType === "quantity" && item.variantId) {
+            const qty = Number(item.quantity) || 1;
+            await ProductVariant.updateOne({ _id: item.variantId }, { $inc: { stock: qty } });
+            if (item.productId) await syncStockToProduct(String(item.productId));
+          }
+        }
+        order.stockDeducted = false;
+      }
+
+      order.orderStatus = targetOrderStatus;
+      order.paymentStatus = targetPaymentStatus;
+
+      if (targetPaymentStatus === "paid" && Number(order.paidAmount || 0) < Number(order.total || 0)) {
+        order.paidAmount = Number(order.total || 0);
+      }
+
+      if (targetOrderStatus === "returned") {
+        order.returnedAt = new Date();
+        if (validAdminObjectId) order.returnedBy = validAdminObjectId;
+      } else if (targetOrderStatus === "cancelled") {
+        order.cancelledAt = new Date();
+        if (validAdminObjectId) order.cancelledBy = validAdminObjectId;
+      }
+
+      await order.save();
+      await upsertCustomerFromOrder({
+        fullName: order.fullName || undefined,
+        phone: order.phone || undefined,
+        address: order.address || undefined,
+        userId: order.userId || undefined,
+        source: order.channel === "pos" ? "pos" : "web"
+      });
+
+      updatedCount++;
+      updatedCodes.push(order.code);
+    }
+
+    if (updatedCount > 0) {
+      await logAdminAction(
+        req as any,
+        `Cập nhật hàng loạt ${updatedCount} đơn hàng (${updatedCodes.join(", ")}) — TT đơn: ${nextOrderStatus || "giữ nguyên"}, TT thanh toán: ${nextPaymentStatus || "giữ nguyên"}`
+      );
+    }
+
+    if (updatedCount === 0 && errors.length > 0) {
+      res.json({
+        code: "error",
+        message: errors[0],
+        updatedCount,
+        skippedCount: errors.length,
+        errors
+      });
+      return;
+    }
+
+    res.json({
+      code: "success",
+      message:
+        errors.length > 0
+          ? `Đã cập nhật ${updatedCount} đơn hàng. Bỏ qua ${errors.length} đơn do điều kiện nghiệp vụ.`
+          : `Đã cập nhật thành công ${updatedCount} đơn hàng!`,
+      updatedCount,
+      skippedCount: errors.length,
+      errors
+    });
+  } catch (error) {
+    console.error("Order bulkUpdatePatch error:", error);
+    res.json({
+      code: "error",
+      message: "Có lỗi xảy ra khi cập nhật hàng loạt đơn hàng!"
+    });
+  }
+};
+
 // [PATCH] /admin/order/return/:id — Nghiệp vụ Trả hàng & Hoàn tiền (RMA) / Hủy đơn
 export const returnOrderPatch = async (req: Request, res: Response): Promise<void> => {
   try {

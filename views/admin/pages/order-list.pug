@@ -108,10 +108,38 @@ block main
                 i.fa-solid.fa-magnifying-glass
               a.btn.btn-light.border(href=`/${pathAdmin}/order/list` title="Xóa bộ lọc")
                 i.fa-solid.fa-rotate-left
+          #bulkOrderActionBar.alert.alert-primary.d-none.align-items-center.justify-content-between.flex-wrap.gap-2.py-2.px-3.mb-3
+            .d-flex.align-items-center.gap-2
+              i.fa-solid.fa-list-check.text-primary
+              span.fw-semibold
+                | Đã chọn 
+                span#selectedOrderCount 0
+                |  đơn hàng
+            .d-flex.align-items-center.flex-wrap.gap-2
+              select#bulkOrderStatus.form-select.form-select-sm(style="width: auto; min-width: 190px;")
+                option(value="") -- Đổi TT đơn hàng --
+                option(value="pending") Chờ xác nhận
+                option(value="confirmed") Đã xác nhận
+                option(value="shipping") Đang giao
+                option(value="completed") Hoàn thành
+                option(value="cancelled") Đã hủy
+                option(value="returned") Trả hàng
+              select#bulkPaymentStatus.form-select.form-select-sm(style="width: auto; min-width: 195px;")
+                option(value="") -- Đổi TT thanh toán --
+                option(value="unpaid") Chưa thanh toán
+                option(value="partially_paid") Thanh toán một phần
+                option(value="paid") Đã thanh toán
+                option(value="refunded") Đã hoàn tiền
+              button#btnApplyBulkOrder.btn.btn-sm.btn-primary(type="button")
+                i.fa-solid.fa-check.me-1
+                | Áp dụng
+              button#btnClearBulkOrder.btn.btn-sm.btn-outline-secondary(type="button") Bỏ chọn
           .table-responsive
             table.table.table-striped.align-middle.mb-0
               thead.table-light
                 tr
+                  th(style="width: 42px;")
+                    input#checkAllOrders.form-check-input(type="checkbox" title="Chọn tất cả")
                   th STT
                   th Mã đơn
                   th Kênh bán
@@ -126,6 +154,8 @@ block main
                 if (recordList && recordList.length > 0)
                   each item, index in recordList
                     tr
+                      td
+                        input.form-check-input.order-checkbox(type="checkbox" value=item.id)
                       td #{pagination.skip + index + 1}
                       td
                         .d-flex.align-items-center.flex-wrap.gap-1
@@ -179,6 +209,8 @@ block main
                         case item.paymentStatus
                           when "unpaid"
                             span.badge.bg-warning.text-dark Chưa thanh toán
+                          when "partially_paid"
+                            span.badge.bg-primary Thanh toán một phần
                           when "paid"
                             span.badge.bg-success Đã thanh toán
                           when "refunded"
@@ -213,5 +245,106 @@ block main
                           i.las.la-trash-alt.text-danger.fs-20
                 else
                   tr
-                    td.text-center.text-muted.py-4(colspan="10") Chưa có đơn hàng nào.
+                    td.text-center.text-muted.py-4(colspan="11") Chưa có đơn hàng nào.
           +pagination()
+
+  script.
+    (function () {
+      const checkAll = document.getElementById("checkAllOrders");
+      const actionBar = document.getElementById("bulkOrderActionBar");
+      const countEl = document.getElementById("selectedOrderCount");
+      const orderStatusSelect = document.getElementById("bulkOrderStatus");
+      const paymentStatusSelect = document.getElementById("bulkPaymentStatus");
+      const btnApply = document.getElementById("btnApplyBulkOrder");
+      const btnClear = document.getElementById("btnClearBulkOrder");
+
+      const getCheckboxes = () => Array.from(document.querySelectorAll(".order-checkbox"));
+      const getSelectedIds = () => getCheckboxes().filter((cb) => cb.checked).map((cb) => cb.value);
+
+      const syncBulkUI = () => {
+        const boxes = getCheckboxes();
+        const checkedCount = boxes.filter((cb) => cb.checked).length;
+        if (countEl) countEl.textContent = String(checkedCount);
+        if (actionBar) {
+          actionBar.classList.toggle("d-none", checkedCount === 0);
+          actionBar.classList.toggle("d-flex", checkedCount > 0);
+        }
+        if (checkAll) {
+          checkAll.checked = boxes.length > 0 && checkedCount === boxes.length;
+          checkAll.indeterminate = checkedCount > 0 && checkedCount < boxes.length;
+        }
+      };
+
+      if (checkAll) {
+        checkAll.addEventListener("change", () => {
+          getCheckboxes().forEach((cb) => { cb.checked = checkAll.checked; });
+          syncBulkUI();
+        });
+      }
+
+      getCheckboxes().forEach((cb) => cb.addEventListener("change", syncBulkUI));
+
+      if (btnClear) {
+        btnClear.addEventListener("click", () => {
+          getCheckboxes().forEach((cb) => { cb.checked = false; });
+          if (orderStatusSelect) orderStatusSelect.value = "";
+          if (paymentStatusSelect) paymentStatusSelect.value = "";
+          syncBulkUI();
+        });
+      }
+
+      if (btnApply) {
+        btnApply.addEventListener("click", async () => {
+          const orderIds = getSelectedIds();
+          const orderStatus = orderStatusSelect ? orderStatusSelect.value : "";
+          const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : "";
+
+          if (orderIds.length === 0) {
+            if (typeof notyf !== "undefined") notyf.error("Vui lòng chọn ít nhất một đơn hàng!");
+            return;
+          }
+          if (!orderStatus && !paymentStatus) {
+            if (typeof notyf !== "undefined") notyf.error("Vui lòng chọn trạng thái đơn hàng hoặc trạng thái thanh toán cần đổi!");
+            return;
+          }
+
+          btnApply.disabled = true;
+          try {
+            const res = await fetch(`/${pathAdmin}/order/bulk-update`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ orderIds, orderStatus, paymentStatus })
+            });
+            const data = await res.json();
+            if (data.code === "success") {
+              if (Array.isArray(data.errors) && data.errors.length > 0 && typeof Swal !== "undefined") {
+                await Swal.fire({
+                  icon: "warning",
+                  title: data.message,
+                  html: `<ul class="text-start small mb-0">${data.errors.map((e) => `<li>${e}</li>`).join("")}</ul>`,
+                  confirmButtonText: "Đóng"
+                });
+              } else if (typeof notyf !== "undefined") {
+                notyf.success(data.message);
+              }
+              window.location.reload();
+            } else {
+              if (Array.isArray(data.errors) && data.errors.length > 1 && typeof Swal !== "undefined") {
+                await Swal.fire({
+                  icon: "error",
+                  title: "Không thể cập nhật các đơn đã chọn",
+                  html: `<ul class="text-start small mb-0">${data.errors.map((e) => `<li>${e}</li>`).join("")}</ul>`,
+                  confirmButtonText: "Đóng"
+                });
+              } else if (typeof notyf !== "undefined") {
+                notyf.error(data.message || "Cập nhật thất bại!");
+              }
+            }
+          } catch (_err) {
+            if (typeof notyf !== "undefined") notyf.error("Lỗi kết nối máy chủ!");
+          } finally {
+            btnApply.disabled = false;
+          }
+        });
+      }
+    })();

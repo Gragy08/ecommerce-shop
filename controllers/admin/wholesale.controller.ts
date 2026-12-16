@@ -250,7 +250,7 @@ export const registrationList = async (req: Request, res: Response): Promise<voi
     });
   } catch (error) {
     console.error("Error wholesale registrationList:", error);
-    res.redirect("/admin/dashboard");
+    res.redirect(`/${pathAdmin}/dashboard`);
   }
 };
 
@@ -262,7 +262,7 @@ export const registrationCreate = async (req: Request, res: Response): Promise<v
     });
   } catch (error) {
     console.error("Error wholesale registrationCreate:", error);
-    res.redirect("/admin/wholesale/registrations");
+    res.redirect(`/${pathAdmin}/wholesale/registrations`);
   }
 };
 
@@ -587,7 +587,7 @@ export const settings = async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     console.error("Error wholesale settings:", error);
-    res.redirect("/admin/dashboard");
+    res.redirect(`/${pathAdmin}/dashboard`);
   }
 };
 
@@ -792,7 +792,7 @@ export const dealerList = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (error) {
     console.error("Error dealerList:", error);
-    res.redirect("/admin/dashboard");
+    res.redirect(`/${pathAdmin}/dashboard`);
   }
 };
 

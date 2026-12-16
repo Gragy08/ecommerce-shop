@@ -73,6 +73,8 @@ router.patch(
 
 router.patch('/attribute/delete/:id', productController.deleteAttributePatch);
 
+router.post('/attribute/add-option/:id', productController.addAttributeOptionPost);
+
 router.get('/export/csv', productController.exportCSV);
 
 router.post(

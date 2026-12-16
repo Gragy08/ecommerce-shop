@@ -14,6 +14,7 @@ router.get("/api/available-imeis/:variantId", orderController.availableImeis);
 router.get("/print/:id", orderController.printInvoice);
 
 router.get("/edit/:id", orderController.edit);
+router.patch("/bulk-update", orderController.bulkUpdatePatch);
 router.patch("/edit/:id", orderController.editPatch);
 router.patch("/return/:id", orderController.returnOrderPatch);
 router.patch("/installment/:id", orderController.updateInstallmentInfo);

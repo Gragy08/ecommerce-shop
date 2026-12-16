@@ -44,9 +44,12 @@ block main
               | In hóa đơn nhiệt K80
             button.btn.btn-outline-success(type="button" onclick="printInvoiceMode('a4')")
               | In hóa đơn khổ A4
-            a.btn.btn-primary(href=`/${pathAdmin}/order/pos`)
+            a.btn.btn-primary(href=(order.orderType === "wholesale" ? `/${pathAdmin}/wholesale/orders/create` : `/${pathAdmin}/order/pos`))
               i.fas.fa-plus.me-1
-              | Tạo đơn mới
+              | #{order.orderType === "wholesale" ? "Tạo đơn sỉ mới" : "Tạo đơn mới"}
+            a.btn.btn-outline-secondary(href=`/${pathAdmin}/order/list`)
+              i.fas.fa-list.me-1
+              | Danh sách đơn
             a.btn.btn-secondary(href=`/${pathAdmin}/order/edit/${order.id}`)
               | Chi tiết đơn
               i.fas.fa-arrow-right.ms-1
