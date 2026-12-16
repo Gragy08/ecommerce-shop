@@ -438,7 +438,6 @@ export const checkDevice = async (req: Request, res: Response): Promise<void> =>
     })
       .populate("productId", "name slug inventoryType priceNew warrantyMonths")
       .populate("variantId", "sku attributeValue priceNew")
-      .populate("supplierId", "name phone")
       .lean();
 
     const previousTickets = await WarrantyTicket.find({
