@@ -55,7 +55,7 @@ nav.d-none.d-lg-block(class="main_menu_2 main_menu")
               a(href="/")
                 | Trang Chủ
             li
-              a(href="#")
+              a(href="/product/category")
                 | Sản Phẩm
                 i.fas.fa-chevron-down
               ul(class="menu_droapdown")
@@ -64,7 +64,7 @@ nav.d-none.d-lg-block(class="main_menu_2 main_menu")
                     li
                       a(href=`/product/category/${item.slug}`) #{item.name}
             li
-              a(href="#")
+              a(href=(categoryArticleList && categoryArticleList.length > 0 ? `/article/category/${categoryArticleList[0].slug}` : "/"))
                 | Bài Viết
                 i.fas.fa-chevron-down
               ul(class="menu_droapdown")
@@ -76,10 +76,10 @@ nav.d-none.d-lg-block(class="main_menu_2 main_menu")
               a(href="/tra-cuu-bao-hanh")
                 | Tra Cứu Bảo Hành
             li
-              a(href="/")
+              a(href="#footer-contact")
                 | Liên hệ
             li
-              a(href="/")
+              a(href="#footer-about")
                 | Về chúng tôi
           ul(class="menu_icon")
             li

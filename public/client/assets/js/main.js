@@ -1054,6 +1054,16 @@ if(shopDetailsText) {
     }
   })
 
+  // Mua ngay: thêm vào giỏ và chuyển thẳng sang trang giỏ hàng
+  const buttonBuyNow = shopDetailsText.querySelector("[button-buy-now]");
+  if(buttonBuyNow && buttonAddCart) {
+    buttonBuyNow.addEventListener("click", (e) => {
+      e.preventDefault();
+      buttonAddCart.click();
+      setTimeout(() => { window.location.href = "/cart"; }, 180);
+    });
+  }
+
   // Thêm vào so sánh
   const buttonAddCompare = shopDetailsText.querySelector("[button-add-compare]");
   buttonAddCompare.addEventListener("click", () => {

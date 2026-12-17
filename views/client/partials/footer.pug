@@ -4,7 +4,7 @@ footer(
   )
   .container
     .row.justify-content-between
-      .col-xl-3.col-md-6.col-lg-3.wow.fadeInUp(data-wow-delay=".7s")
+      .col-xl-3.col-md-6.col-lg-3.wow.fadeInUp#footer-about(data-wow-delay=".7s")
         div(class="footer_2_logo_area")
           a(
             href="/" 
@@ -37,13 +37,13 @@ footer(
           h3 Công ty
           ul
             li
-              a(href="#about") Về chúng tôi
+              a(href="#footer-about") Về chúng tôi
             li
-              a(href="#") Liên hệ
+              a(href="#footer-contact") Liên hệ
             li
-              a(href="#") Tuyển dụng
+              a(href="/product/category") Danh mục sản phẩm
             li
-              a(href="#") Tin công nghệ
+              a(href=(categoryArticleList && categoryArticleList.length > 0 ? `/article/category/${categoryArticleList[0].slug}` : "/")) Tin công nghệ
       .col-xl-2.col-sm-6.col-md-4.col-lg-2.wow.fadeInUp(data-wow-delay="1.3s")
         div(class="footer_link")
           h3 Liên kết đại lý
@@ -59,15 +59,15 @@ footer(
           h3 Liên kết khách hàng
           ul
             li
-              a(href="#") Hướng dẫn mua hàng Online
+              a(href="/product/category") Mua sắm trực tuyến
             li
               a(href="/tra-cuu-bao-hanh") Tra cứu & Chính sách bảo hành
             li
-              a(href="#") Chính sách bảo mật
+              a(href="/cart") Giỏ hàng của tôi
             li
-              a(href="#") Chính sách đổi trả
+              a(href="/compare") So sánh sản phẩm
             li
-              a(href="#") Chính sách giao hàng
+              a(href="/dashboard/order/list") Theo dõi đơn hàng
       //- .col-xl-2.col-sm-6.col-md-4.col-lg-2.wow.fadeInUp(data-wow-delay="1.6s")
       //-   div(class="footer_link")
       //-     h3 Quick Links
@@ -82,7 +82,7 @@ footer(
       //-         a(href="#") FAQ's
       //-       li
       //-         a(href="#") Become a Vendor
-      .col-xl-3.col-sm-6.col-md-4.col-lg-3.wow.fadeInUp(data-wow-delay="1.9s")
+      .col-xl-3.col-sm-6.col-md-4.col-lg-3.wow.fadeInUp#footer-contact(data-wow-delay="1.9s")
         div(class="footer_link footer_logo_area")
           h3 Liên hệ với chúng tôi
           p
@@ -100,14 +100,14 @@ footer(
                 alt="Call" 
                 src="/client/assets/images/phone_icon_white.png"
                 )
-            a(href="callto:+123324587939") 0982887761
+            a(href="tel:0982887761") 0982887761
           span
             b
               img.img-fluid(
                 alt="Mail" 
                 src="/client/assets/images/mail_icon_white.png"
                 )
-            a(href="mailto:support@mail.com") giaqui1712@gmail.com
+            a(href="mailto:giaqui1712@gmail.com") giaqui1712@gmail.com
     .row
       .col-12
         div(class="footer_copyright mt_75")
