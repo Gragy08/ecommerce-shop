@@ -243,6 +243,57 @@ if(formSearch) {
 }
 // End form-search
 
+// form-search-mobile (đồng bộ gợi ý tìm kiếm trên điện thoại)
+const formSearchMobile = document.querySelector("[form-search-mobile]");
+if(formSearchMobile) {
+  const mobileInput = formSearchMobile.querySelector(`input[name="keyword"]`);
+  const mobileSuggest = formSearchMobile.querySelector(`.inner-suggest`);
+  const mobileSuggestList = mobileSuggest ? mobileSuggest.querySelector(`.inner-list`) : null;
+  const kwParam = new URLSearchParams(window.location.search).get("keyword");
+  if(kwParam && mobileInput && window.location.pathname.startsWith("/product")) mobileInput.value = kwParam;
+
+  let mobileTimeout;
+  if(mobileInput && mobileSuggest && mobileSuggestList) {
+    mobileInput.addEventListener("input", () => {
+      clearTimeout(mobileTimeout);
+      mobileTimeout = setTimeout(() => {
+        const keyword = mobileInput.value.trim();
+        if(keyword) {
+          fetch(`/product/suggest?keyword=${encodeURIComponent(keyword)}`)
+            .then(res => res.json())
+            .then(data => {
+              if(data.code == "success" && data.list && data.list.length > 0) {
+                mobileSuggestList.innerHTML = data.list.map(item => `
+                  <a class="inner-item" href="/product/detail/${item.slug}">
+                    <img class="inner-image" src="${domainCDN}${item.images[0]}">
+                    <div class="inner-info">
+                      <div class="inner-name">${item.name}</div>
+                      <div class="inner-prices">
+                        <div class="inner-price-new">${Number(item.priceNew || 0).toLocaleString("vi-VN")}đ</div>
+                        ${item.priceOld > item.priceNew ? `<div class="inner-price-old">${Number(item.priceOld).toLocaleString("vi-VN")}đ</div>` : ""}
+                      </div>
+                    </div>
+                  </a>
+                `).join("");
+                mobileSuggest.style.display = "block";
+              } else {
+                mobileSuggest.style.display = "none";
+              }
+            }).catch(() => {});
+        } else {
+          mobileSuggest.style.display = "none";
+        }
+      }, 400);
+    });
+    document.addEventListener("click", (e) => {
+      if(!formSearchMobile.contains(e.target)) {
+        mobileSuggest.style.display = "none";
+      }
+    });
+  }
+}
+// End form-search-mobile
+
 // Tạo giỏ hàng mới
 const existCart = localStorage.getItem("cart");
 if(!existCart) {
@@ -838,8 +889,8 @@ if(!existCompareList) {
 // mini-compare-quantity
 const miniCompareQuantity = () => {
   const compareList = JSON.parse(localStorage.getItem("compare"));
-  const miniCompareQuantity = document.querySelector("[mini-compare-quantity]");
-  miniCompareQuantity.innerHTML = compareList.length;
+  document.querySelectorAll("[mini-compare-quantity]").forEach(el => { el.innerHTML = compareList.length; });
+  // synced to desktop + mobile badges
 }
 miniCompareQuantity();
 // End mini-compare-quantity
@@ -854,8 +905,8 @@ if(!existWishlist) {
 // mini-wishlist-quantity
 const miniWishlistQuantity = () => {
   const wishlist = JSON.parse(localStorage.getItem("wishlist"));
-  const miniWishlistQuantity = document.querySelector("[mini-wishlist-quantity]");
-  miniWishlistQuantity.innerHTML = wishlist.length;
+  document.querySelectorAll("[mini-wishlist-quantity]").forEach(el => { el.innerHTML = wishlist.length; });
+  // synced to desktop + mobile badges
 }
 miniWishlistQuantity();
 // End mini-wishlist-quantity

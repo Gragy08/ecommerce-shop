@@ -1,24 +1,56 @@
 header(class="header_2")
   .container
     .row.align-items-center
-      .col-lg-2
+      .col-12.col-lg-2
         div(class="header_logo_area")
           a(
             class="header_logo" 
-            href="index.html"
+            href="/"
             )
             img.img-fluid.w-100(
               alt="TPQShop" 
               src="/client/assets/images/LogoTPQ.png"
               )
-          .d-block.d-lg-none(
-            aria-controls="offcanvasWithBothOptions" 
-            data-bs-target="#offcanvasWithBothOptions" 
-            data-bs-toggle="offcanvas" 
-            class="mobile_menu_icon"
-            )
-            span(class="mobile_menu_icon")
-              i.far.fa-stream(class="menu_icon_bar")
+          .d-flex.align-items-center.gap-2.d-lg-none(class="mobile_header_actions")
+            a.mobile_action_btn(
+              href="javascript:;"
+              aria-label="Giỏ hàng"
+              aria-controls="offcanvasRight"
+              data-bs-target="#offcanvasRight"
+              data-bs-toggle="offcanvas"
+              )
+              i.far.fa-shopping-bag
+              span.mobile_badge(mini-cart-quantity) 0
+            a.mobile_action_btn(
+              href=(accountUser ? "/dashboard" : "/auth/login")
+              aria-label=(accountUser ? accountUser.fullName : "Tài khoản")
+              )
+              i.far.fa-user
+              if (accountUser && accountUser.isWholesale)
+                span.mobile_vip_dot(title="Đại lý B2B")
+                  i.fas.fa-crown
+            div(
+              aria-controls="offcanvasWithBothOptions" 
+              data-bs-target="#offcanvasWithBothOptions" 
+              data-bs-toggle="offcanvas" 
+              class="mobile_menu_icon"
+              )
+              span(class="mobile_menu_icon")
+                i.far.fa-stream(class="menu_icon_bar")
+        .d-block.d-lg-none.mt-2(class="mobile_header_search_wrap")
+          form(form-search-mobile action="/product/category" method="GET")
+            .mobile_search_box
+              input(
+                type="text"
+                name="keyword"
+                placeholder="Tìm điện thoại, laptop, phụ kiện..."
+                autocomplete="off"
+                )
+              button(type="submit" aria-label="Tìm kiếm")
+                i.far.fa-search
+            .inner-suggest(style="display: none;")
+              .inner-title Sản phẩm gợi ý
+              .inner-list
       .col-xXl-6.col-xl-5.col-lg-5.d-none.d-lg-block
         form(form-search)
           select(class="select_2" name="category")

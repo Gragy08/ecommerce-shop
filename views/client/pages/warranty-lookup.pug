@@ -116,7 +116,7 @@ block main
                 placeholder="Nhập IMEI, Mã phiếu (BH-...) hoặc SĐT..."
                 required
               )
-              button.btn.btn-primary.btn-sm.rounded-pill.px-3.py-2.fw-semibold(type="submit")
+              button.btn.btn-primary.btn-sm.rounded-pill.px-3.py-2.fw-semibold.text-nowrap.flex-shrink-0(type="submit")
                 | Tra cứu
 
       // KHỐI 1: HIỂN THỊ KẾT QUẢ TÌM KIẾM THEO KEYWORD
@@ -253,21 +253,37 @@ block main
 
                 if (lookupResult.tickets && lookupResult.tickets.length > 0)
                   .small.fw-bold.text-muted.mb-1 Lịch sử bảo hành máy:
-                  table.table.table-sm.table-bordered.align-middle.mb-0.small
-                    thead.table-light
-                      tr
-                        th Mã phiếu
-                        th Ngày nhận
-                        th Lỗi
-                        th Trạng thái
-                    tbody
-                      each tk in lookupResult.tickets
+                  .table-responsive
+                    table.table.table-sm.table-bordered.align-middle.mb-0.small
+                      thead.table-light
                         tr
-                          td
-                            a.fw-bold(href=`/tra-cuu-bao-hanh?keyword=${tk.ticketCode}`) #{tk.ticketCode}
-                          td #{moment(tk.createdAt).format("DD/MM/YYYY")}
-                          td #{tk.issueDescription}
-                          td #{tk.status}
+                          th.text-nowrap Mã phiếu
+                          th.text-nowrap Ngày nhận
+                          th Lỗi
+                          th.text-nowrap Trạng thái
+                      tbody
+                        each tk in lookupResult.tickets
+                          tr
+                            td.text-nowrap
+                              a.fw-bold(href=`/tra-cuu-bao-hanh?keyword=${tk.ticketCode}`) #{tk.ticketCode}
+                            td.text-nowrap #{moment(tk.createdAt).format("DD/MM/YYYY")}
+                            td(style="min-width: 160px;") #{tk.issueDescription}
+                            td.text-nowrap
+                              case tk.status
+                                when "received"
+                                  span.badge.bg-secondary Mới tiếp nhận
+                                when "inspecting"
+                                  span.badge.bg-info.text-dark Đang kiểm tra
+                                when "waiting_parts"
+                                  span.badge.bg-warning.text-dark Chờ linh kiện
+                                when "completed"
+                                  span.badge.bg-primary Đã xong
+                                when "returned"
+                                  span.badge.bg-success Đã trả máy
+                                when "cancelled"
+                                  span.badge.bg-danger Đã hủy
+                                default
+                                  span.badge.bg-secondary #{tk.status}
                 else
                   .small.text-muted.text-center.py-2 Máy chưa từng tiếp nhận bảo hành / sửa chữa.
             else if (lookupResult.mode === "phone")

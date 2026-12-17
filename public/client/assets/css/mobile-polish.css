@@ -1,0 +1,556 @@
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE POLISH (< 992px)
+   Đảm bảo giao diện điện thoại đồng nhất với PC/Laptop, không bị che header,
+   không tràn ngang, không khoảng trống WOW và tối ưu trải nghiệm cảm ứng.
+   ========================================================================== */
+
+/* Desktop (>= 992px): giữ nguyên 100% layout gốc */
+
+@media (max-width: 991.98px) {
+  html,
+  body {
+    overflow-x: clip !important;
+  }
+
+  /* 1. Tắt độ trễ/ẩn của WOW.js trên mobile để Footer & nội dung luôn hiển thị ngay */
+  .wow {
+    visibility: visible !important;
+    animation-delay: 0s !important;
+    animation-duration: 0.3s !important;
+  }
+
+  /* 2. Header mobile dạng sticky (không che phần đầu trang /tra-cuu-bao-hanh, /dang-ky-dai-ly...) */
+  header.header_2 {
+    position: sticky !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    z-index: 1030 !important;
+    background: #ffffff !important;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08) !important;
+    padding: 8px 0 10px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  header.header_2 .header_logo_area {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+
+  header.header_2 .header_logo {
+    max-width: 132px !important;
+    width: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  header.header_2 .header_logo img {
+    max-height: 40px !important;
+    width: auto !important;
+    object-fit: contain !important;
+  }
+
+  /* Nút hành động nhanh trên header mobile (Giỏ hàng, Tài khoản, Menu) */
+  .mobile_header_actions {
+    flex-shrink: 0;
+  }
+
+  .mobile_action_btn {
+    position: relative;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #0f172a !important;
+    font-size: 16px;
+    text-decoration: none;
+    transition: all 0.2s ease;
+  }
+
+  .mobile_action_btn:active {
+    background: #fff7ed;
+    border-color: #f59e0b;
+    color: #d97706 !important;
+  }
+
+  .mobile_action_btn .mobile_badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ffa500;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  .mobile_action_btn .mobile_vip_dot {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    color: #d97706;
+    font-size: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  header.header_2 .mobile_menu_icon {
+    width: 38px !important;
+    height: 38px !important;
+    line-height: 38px !important;
+    border-radius: 8px !important;
+    font-size: 17px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Thanh tìm kiếm gọn đồng bộ ngay dưới logo trên điện thoại */
+  .mobile_header_search_wrap {
+    position: relative;
+  }
+
+  .mobile_header_search_wrap form {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  .mobile_search_box {
+    display: flex;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 2px 4px 2px 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .mobile_search_box:focus-within {
+    background: #ffffff;
+    border-color: #ffa500;
+    box-shadow: 0 0 0 3px rgba(255, 165, 0, 0.14);
+  }
+
+  .mobile_search_box input {
+    flex: 1;
+    border: none !important;
+    background: transparent !important;
+    font-size: 14px !important;
+    padding: 6px 8px 6px 0 !important;
+    color: #0f172a !important;
+    outline: none !important;
+    box-shadow: none !important;
+    height: 34px !important;
+  }
+
+  .mobile_search_box button {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: #ffa500 !important;
+    color: #ffffff !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    position: static !important;
+    transform: none !important;
+    padding: 0 !important;
+    font-size: 14px !important;
+  }
+
+  .mobile_header_search_wrap .inner-suggest {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 4px;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 8px;
+    text-decoration: none;
+    border-bottom: 1px solid #f8fafc;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-item:last-child {
+    border-bottom: none;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-image {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #f8fafc;
+    flex-shrink: 0;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.3;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-prices {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-price-new {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ea580c;
+  }
+
+  .mobile_header_search_wrap .inner-suggest .inner-price-old {
+    font-size: 11px;
+    color: #94a3b8;
+    text-decoration: line-through;
+  }
+
+  /* 3. Xóa margin-top cố định 72px cũ vì header đã là sticky */
+  .banner_2,
+  .page_banner,
+  .page_banner_2 {
+    margin-top: 0 !important;
+  }
+
+  .page_banner {
+    padding: 36px 0 !important;
+    min-height: 130px !important;
+  }
+
+  .page_banner h1,
+  .page_banner_text h1 {
+    font-size: 24px !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Giảm khoảng trắng mt_100 / mb_100 quá lớn trên mobile */
+  .mt_100 {
+    margin-top: 32px !important;
+  }
+
+  .mb_100 {
+    margin-bottom: 40px !important;
+  }
+
+  .pt_100 {
+    padding-top: 44px !important;
+  }
+
+  .pb_100 {
+    padding-bottom: 44px !important;
+  }
+
+  /* 4. Mobile Drawer (Offcanvas) gọn gàng, nút đóng nằm bên trong không tràn màn hình */
+  .mobile_menu_area .offcanvas.offcanvas-start {
+    width: min(330px, 86vw) !important;
+  }
+
+  .mobile_drawer_top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    background: #ffffff;
+  }
+
+  .mobile_drawer_logo img {
+    max-height: 36px;
+    width: auto;
+  }
+
+  .mobile_menu_area .btn-close {
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
+    width: 34px !important;
+    height: 34px !important;
+    line-height: 32px !important;
+    border-radius: 8px !important;
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border: 1px solid #e2e8f0 !important;
+    font-size: 16px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .mobile_menu_area .offcanvas-body {
+    padding: 14px 16px 24px !important;
+    border: none !important;
+  }
+
+  .mobile_user_card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .mobile_menu_header {
+    margin-top: 0 !important;
+    margin-bottom: 12px !important;
+  }
+
+  .mobile_menu_header li a {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile_menu_search {
+    margin: 0 0 14px !important;
+  }
+
+  /* 5. Banner Trang chủ trên Mobile: sắc nét, không lệch lề, tỷ lệ gọn */
+  .banner_slider_2 {
+    margin: 12px 0 0 !important;
+    height: 270px !important;
+    border-radius: 12px !important;
+  }
+
+  .banner_slider_2_text {
+    padding: 20px !important;
+    max-width: 100% !important;
+    position: relative;
+    z-index: 2;
+  }
+
+  .banner_slider_2_text h3 {
+    font-size: 16px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .banner_slider_2_text h1 {
+    font-size: 24px !important;
+    line-height: 1.25 !important;
+    margin-bottom: 14px !important;
+  }
+
+  .banner_2_add {
+    margin-top: 12px !important;
+    height: 240px !important;
+    padding: 20px !important;
+    border-radius: 12px !important;
+  }
+
+  .banner_2_add .text {
+    width: 70% !important;
+  }
+
+  /* 6. Carousel & Thẻ sản phẩm gọn, đều 2 cột trên điện thoại */
+  .flash_sell_2_slider .slick-arrow,
+  .category_2_slider .slick-arrow,
+  .favourite_product_2_slider .slick-arrow,
+  .flash_sell_slider .slick-arrow {
+    display: none !important;
+  }
+
+  .product_item_2,
+  .product_item {
+    margin-left: 4px !important;
+    margin-right: 4px !important;
+  }
+
+  .product_item_2 .product_img,
+  .product_item .product_img {
+    height: 170px !important;
+    padding: 10px !important;
+  }
+
+  .product_item_2 .product_img img,
+  .product_item .product_img img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+  }
+
+  .product_item_2 .product_text,
+  .product_item .product_text {
+    padding: 10px !important;
+  }
+
+  .product_item_2 .product_text .title,
+  .product_item .product_text .title {
+    font-size: 14px !important;
+    line-height: 1.35 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    min-height: 38px;
+  }
+
+  .product_item_2 .product_text .price,
+  .product_item .product_text .price {
+    font-size: 14px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    gap: 4px !important;
+  }
+
+  .product_item_2 .product_text .price del,
+  .product_item .product_text .price del {
+    font-size: 11px !important;
+    margin-left: 0 !important;
+  }
+
+  /* 7. Trang Danh mục sản phẩm: sửa lỗi dropdown "Hiển Thị: 12" bị mũi tên đè số */
+  .product_page_top {
+    row-gap: 10px !important;
+  }
+
+  .product_page_top .nice-select {
+    min-width: 138px !important;
+    padding-left: 12px !important;
+    padding-right: 32px !important;
+    font-size: 13px !important;
+  }
+
+  /* 8. Trang Chi tiết sản phẩm: nút biến thể & nút Mua/Thêm giỏ hàng gọn */
+  .shop_details_text h2,
+  .shop_details_text .title {
+    font-size: 22px !important;
+    line-height: 1.3 !important;
+  }
+
+  .shop_details_text .details_single_variant ul {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .details_btn_area {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+
+  .details_btn_area .common_btn {
+    flex: 1 1 140px !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 11px 14px !important;
+  }
+
+  /* 9. Giỏ hàng & Thanh toán */
+  .cart_table_area .table-responsive {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cart_page_summary {
+    margin-top: 20px !important;
+    padding: 18px !important;
+  }
+
+  .cart_summary_btn,
+  .cart_page_summary .d-flex {
+    gap: 10px !important;
+  }
+
+  /* 10. Trang Tra cứu bảo hành & Đăng ký đại lý */
+  .warranty-page {
+    padding-top: 20px !important;
+  }
+
+  .warranty-page .clean-card {
+    padding: 16px !important;
+  }
+
+  /* 11. Nút Chat & Nút cuộn lên đầu không đè nhau trên mobile */
+  .chat-box,
+  #chatBox,
+  .chat-widget-box {
+    width: calc(100vw - 24px) !important;
+    max-width: 360px !important;
+    right: 12px !important;
+    bottom: 74px !important;
+  }
+
+  .progress-wrap {
+    right: 14px !important;
+    bottom: 84px !important;
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  /* 12. Footer gọn, khoảng cách cân đối trên điện thoại */
+  .footer_2 .footer_link {
+    margin-top: 24px !important;
+  }
+
+  .footer_2 .footer_2_logo_area p {
+    margin-top: 14px !important;
+    margin-bottom: 14px !important;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .banner_slider_2 {
+    height: 245px !important;
+  }
+
+  .banner_slider_2_text h1 {
+    font-size: 21px !important;
+  }
+
+  .product_item_2 .product_img,
+  .product_item .product_img {
+    height: 150px !important;
+  }
+}

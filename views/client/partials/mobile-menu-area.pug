@@ -3,66 +3,84 @@ div(class="mobile_menu_area")
     tabindex="-1" 
     data-bs-scroll="true"
     )
-    button.btn-close(
-      aria-label="Close" 
-      data-bs-dismiss="offcanvas" 
-      type="button"
-      )
-      i.fal.fa-times
+    .mobile_drawer_top
+      a.mobile_drawer_logo(href="/")
+        img.img-fluid(alt="TPQShop" src="/client/assets/images/LogoTPQ.png")
+      button.btn-close(
+        aria-label="Đóng menu" 
+        data-bs-dismiss="offcanvas" 
+        type="button"
+        )
+        i.fal.fa-times
     .offcanvas-body
-      ul(class="mobile_currency")
-        li
-          select.language(class="select_js")
-            option English
-            option Arabic
-            option Hindi
-            option Chinese
-        li
-          select(class="select_js")
-            option $USD
-            option €EUR
-            option ¥JPY
-            option £GBP
-            option ₹INR
+      //- Thông tin tài khoản / Đăng nhập nhanh
+      .mobile_user_card
+        if (!accountUser)
+          .d-flex.gap-2
+            a.btn.btn-sm.btn-warning.fw-semibold.flex-fill(href="/auth/login")
+              i.fas.fa-sign-in-alt.me-1
+              | Đăng Nhập
+            a.btn.btn-sm.btn-outline-dark.fw-semibold.flex-fill(href="/auth/register")
+              i.fas.fa-user-plus.me-1
+              | Đăng Ký
+          a.btn.btn-sm.btn-outline-primary.w-100.mt-2.fw-semibold(href="/dang-ky-dai-ly")
+            i.fas.fa-store.me-1
+            | Đăng Ký Đại Lý / Khách Sỉ
+        else
+          .d-flex.align-items-center.justify-content-between.mb-2
+            div
+              .fw-bold.text-dark(style="font-size: 14px;")
+                | #{accountUser.fullName}
+                if accountUser.isWholesale
+                  span.badge.bg-warning.text-dark.ms-1(style="font-size: 11px;")
+                    i.fas.fa-crown.me-1
+                    | Đại lý
+              if (accountUser.isWholesale && accountUser.storeName)
+                small.text-muted #{accountUser.storeName}
+            a.btn.btn-sm.btn-outline-danger.py-0.px-2(href="/auth/logout" style="font-size: 12px;") Đăng xuất
+          .d-flex.gap-2
+            a.btn.btn-sm.btn-light.border.flex-fill(href="/dashboard" style="font-size: 12px;") Tài khoản
+            a.btn.btn-sm.btn-light.border.flex-fill(href="/dashboard/order/list" style="font-size: 12px;") Đơn hàng
+            if (!accountUser.isWholesale)
+              a.btn.btn-sm.btn-warning.flex-fill(href="/dang-ky-dai-ly" style="font-size: 12px;") Lên đại lý
+
+      //- 4 lối tắt đồng bộ với Desktop
       ul.d-flex.flex-wrap(class="mobile_menu_header")
         li
-          a(href="compare.html")
+          a(href="/compare" title="So sánh")
             b
-              img.img-fluid(
-                alt="Wishlist" 
-                src="/client/assets/images/compare_black.svg"
-                )
-            span 2
+              img.img-fluid(alt="So sánh" src="/client/assets/images/compare_black.svg")
+            span(mini-compare-quantity) 0
         li
-          a(href="wishlist.html")
+          a(href="/wishlist" title="Yêu thích")
             b
-              img.img-fluid(
-                alt="Wishlist" 
-                src="/client/assets/images/love_black.svg"
-                )
-            span 4
+              img.img-fluid(alt="Yêu thích" src="/client/assets/images/love_black.svg")
+            span(mini-wishlist-quantity) 0
         li
-          a(href="cart.html")
+          a(
+            href="javascript:;"
+            title="Giỏ hàng"
+            data-bs-dismiss="offcanvas"
+            onclick="setTimeout(function(){ var el = document.getElementById('offcanvasRight'); if(el && window.bootstrap){ bootstrap.Offcanvas.getOrCreateInstance(el).show(); } }, 220);"
+            )
             b
-              img.img-fluid(
-                alt="cart" 
-                src="/client/assets/images/cart_black.svg"
-                )
-            span 5
+              img.img-fluid(alt="Giỏ hàng" src="/client/assets/images/cart_black.svg")
+            span(mini-cart-quantity) 0
         li
-          a(href="dashboard.html")
+          a(href="/tra-cuu-bao-hanh" title="Tra cứu bảo hành")
             b
-              img.img-fluid(
-                alt="cart" 
-                src="/client/assets/images/user_icon_black.svg"
-                )
-      form(class="mobile_menu_search")
+              i.fas.fa-shield-alt(style="font-size: 20px; color: #111;")
+
+      //- Form tìm kiếm thật
+      form(class="mobile_menu_search" action="/product/category" method="GET")
         input(
-          placeholder="Search" 
+          placeholder="Tìm kiếm sản phẩm..." 
           type="text"
+          name="keyword"
           )
-        button(type="submit")
+        button(type="submit" aria-label="Tìm kiếm")
           i.far.fa-search
+
       div(class="mobile_menu_item_area")
         ul#pills-tab.nav.nav-pills(role="tablist")
           li.nav-item(role="presentation")
@@ -73,7 +91,7 @@ div(class="mobile_menu_area")
               type="button" 
               data-bs-target="#pills-home" 
               data-bs-toggle="pill"
-              ) Categories
+              ) Danh Mục
           li.nav-item(role="presentation")
             button#pills-profile-tab.nav-link(
               aria-selected="false" 
@@ -82,7 +100,7 @@ div(class="mobile_menu_area")
               type="button" 
               data-bs-target="#pills-profile" 
               data-bs-toggle="pill"
-              ) menu
+              ) Menu
         #pills-tabContent.tab-content
           #pills-home.tab-pane.fade.show.active(
             tabindex="0" 
@@ -90,200 +108,47 @@ div(class="mobile_menu_area")
             role="tabpanel"
             )
             ul(class="main_mobile_menu")
-              li(class="mobile_dropdown")
-                a(href="#") Men's Fashion
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") jeans pant
-                  li
-                    a(href="shop.html") formal shirt
-                  li
-                    a(href="shop.html") 2 quater
-                  li
-                    a(href="shop.html") denim jacket
-                  li
-                    a(href="shop.html") t-shirt
-                  li
-                    a(href="shop.html") polo-shirt
-                  li
-                    a(href="shop.html") formal pant
-              li(class="mobile_dropdown")
-                a(href="#") women's Fashion
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") sharee
-                  li
-                    a(href="shop.html") kurti
-                  li
-                    a(href="shop.html") plazoo
-                  li
-                    a(href="shop.html") lagins
-                  li
-                    a(href="shop.html") tops
-                  li
-                    a(href="shop.html") scart
-                  li
-                    a(href="shop.html") denim jeans
-                  li
-                    a(href="shop.html") Gown
-              li(class="mobile_dropdown")
-                a(href="#") kids fashion
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") t-shirt
-                  li
-                    a(href="shop.html") partu dress
-                  li
-                    a(href="shop.html") sharee
-                  li
-                    a(href="shop.html") kurti
-              li(class="mobile_dropdown")
-                a(href="#") western wear
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") western party dress
-                  li
-                    a(href="shop.html") kurti
-                  li
-                    a(href="shop.html") denim pant
-                  li
-                    a(href="shop.html") casual jacket
-              li(class="mobile_dropdown")
-                a(href="#") Denim collection
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") shirt
-                  li
-                    a(href="shop.html") pant
-                  li
-                    a(href="shop.html") jacket
-                  li
-                    a(href="shop.html") blazer
-              li(class="mobile_dropdown")
-                a(href="#") sport wear
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") shoes
-                  li
-                    a(href="shop.html") trouser
-                  li
-                    a(href="shop.html") meat
-                  li
-                    a(href="shop.html") Outdoors
-                  li
-                    a(href="shop.html") Sports Pant
-              li(class="mobile_dropdown")
-                a(href="#") beauty products
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") Concealer Palette
-                  li
-                    a(href="shop.html") Highlighter Palette
-                  li
-                    a(href="shop.html") SkinPure Avocado Gel
-                  li
-                    a(href="shop.html") Blush Palette
-                  li
-                    a(href="shop.html") Face Wash
-                  li
-                    a(href="shop.html") Lip Balm
-              li(class="mobile_dropdown")
-                a(href="#") fashion jewellery
-                ul(class="inner_menu")
-                  li
-                    a(href="shop.html") Necklace
-                  li
-                    a(href="shop.html") ear ring
-                  li
-                    a(href="shop.html") fingure ring
-                  li
-                    a(href="shop.html") bratchlet
+              li
+                a(href="/product/category") Tất cả sản phẩm
+              if (categoryProductList && categoryProductList.length > 0)
+                each item in categoryProductList
+                  if (item.status !== false)
+                    if (item.children && item.children.length > 0)
+                      li(class="mobile_dropdown")
+                        a(href=`/product/category/${item.slug}`) #{item.name}
+                        ul(class="inner_menu")
+                          li
+                            a(href=`/product/category/${item.slug}`) Xem tất cả #{item.name}
+                          each sub in item.children
+                            if (sub.status !== false)
+                              li
+                                a(href=`/product/category/${sub.slug}`) #{sub.name}
+                    else
+                      li
+                        a(href=`/product/category/${item.slug}`) #{item.name}
           #pills-profile.tab-pane.fade(
             tabindex="0" 
             aria-labelledby="pills-profile-tab" 
             role="tabpanel"
             )
             ul(class="main_mobile_menu")
-              li(class="mobile_dropdown")
-                a(href="#") home
-                ul(class="inner_menu")
-                  li
-                    a(href="index.html") clothing fashion 01
-                  li
-                    a(href="home_fashion_2.html") clothing fashion 02
-                  li
-                    a(href="home_grocery.html") Grocery Store
-                  li
-                    a(href="home_beauty.html") Beauty & Cosmetics
-              li(class="mobile_dropdown")
-                a(href="#") shop
-                ul(class="inner_menu")
-                  li
-                    a(href="#") store
-                  li
-                    a(href="#") store details
-              li(class="mobile_dropdown")
-                a(href="#") store
-                ul(class="inner_menu")
-                  li
-                    a(href="vendor.html") store
-                  li
-                    a(href="vendor_details.html") store details
-                  li
-                    a(href="vendor_registration.html") become a vendor
               li
-                a(href="flash_deals.html") flash deals
-              li(class="mobile_dropdown")
-                a(href="#") pages
-                ul(class="inner_menu")
-                  li
-                    a(href="about_us.html") about us
-                  li
-                    a(href="category.html") Category
-                  li
-                    a(href="brand.html") Brand
-                  li
-                    a(href="cart.html") cart view
-                  li
-                    a(href="wishlist.html") wishlist
-                  li
-                    a(href="compare.html") compare
-                  li
-                    a(href="checkout.html") checkout
-                  li
-                    a(href="payment_success.html") payment success
-                  li
-                    a(href="/tra-cuu-bao-hanh") Tra cứu bảo hành
-                  li
-                    a(href="/order/track") track order
-                  li
-                    a(href="error.html") error/404
-                  li
-                    a(href="faq.html") FAQ's
-                  li
-                    a(href="privacy_policy.html") privacy Policy
-                  li
-                    a(href="terms_condition.html") terms and condition
-                  li
-                    a(href="return_policy.html") return policy
-                  li
-                    a(href="sign_in.html") sign in
-                  li
-                    a(href="sign_up.html") sign up
-                  li
-                    a(href="forgot_password.html") forgot password
-                  li
-                    a(href="dashboard.html") Dashboard
-              li(class="mobile_dropdown")
-                a(href="#") blog
-                ul(class="inner_menu")
-                  li
-                    a(href="blog_classic.html") blog classic
-                  li
-                    a(href="blog_left_sidebar.html") blog right sidebar
-                  li
-                    a(href="blog_left_sidebar.html") blog left sidebar
-                  li
-                    a(href="blog_details.html") blog details
+                a(href="/") Trang Chủ
               li
-                a(href="contact_us.html") contact
+                a(href="/product/category") Sản Phẩm
+              if (categoryArticleList && categoryArticleList.length > 0)
+                li(class="mobile_dropdown")
+                  a(href="javascript:;") Bài Viết
+                  ul(class="inner_menu")
+                    each artCat in categoryArticleList
+                      if (artCat.status !== false)
+                        li
+                          a(href=`/article/category/${artCat.slug}`) #{artCat.name}
+              li
+                a(href="/tra-cuu-bao-hanh") Tra Cứu Bảo Hành
+              li
+                a(href="/dang-ky-dai-ly") Đăng Ký Đại Lý / Kênh Sỉ
+              li
+                a(href="/cart") Giỏ Hàng
+              li
+                a(href="tel:0982887766") Hotline: +(84) 982 887 766

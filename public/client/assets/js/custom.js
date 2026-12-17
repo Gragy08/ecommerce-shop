@@ -284,6 +284,7 @@ $(function () {
                 breakpoint: 576,
                 settings: {
                     slidesToShow: 2,
+                    arrows: false
                 }
             }
         ]
@@ -323,18 +324,21 @@ $(function () {
                 breakpoint: 992,
                 settings: {
                     slidesToShow: 4,
+                    arrows: false
                 }
             },
             {
                 breakpoint: 768,
                 settings: {
                     slidesToShow: 3,
+                    arrows: false
                 }
             },
             {
                 breakpoint: 576,
                 settings: {
                     slidesToShow: 2,
+                    arrows: false
                 }
             }
         ]
