@@ -170,6 +170,7 @@ if(formSearch) {
     } else {
       url.searchParams.delete("keyword");
     }
+    url.searchParams.delete("page");
 
     window.location.href = url.href;
   })
@@ -204,7 +205,7 @@ if(formSearch) {
     timeout = setTimeout(() => {
       const keyword = input.value;
       if(keyword) {
-        fetch(`/product/suggest?keyword=${keyword}`)
+        fetch(`/product/suggest?keyword=${encodeURIComponent(keyword)}`)
           .then(res => res.json())
           .then(data => {
             if(data.code == "success") {

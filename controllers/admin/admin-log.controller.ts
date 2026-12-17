@@ -4,6 +4,20 @@ import AdminLog from '../../models/admin-log.model';
 import AccountAdmin from '../../models/account-admin.model';
 
 export const list = async (req: Request, res: Response) => {
+  const find: any = {};
+  if (req.query.keyword) {
+    const kw = String(req.query.keyword).trim();
+    if (kw) {
+      const regex = new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      find.$or = [
+        { title: regex },
+        { route: regex },
+        { method: regex },
+        { adminId: regex }
+      ];
+    }
+  }
+
   // Phân trang
   const limitItems = 20;
   let page = 1;
@@ -11,7 +25,7 @@ export const list = async (req: Request, res: Response) => {
     page = parseInt(`${req.query.page}`);
   }
 
-  const totalRecord = await AdminLog.countDocuments();
+  const totalRecord = await AdminLog.countDocuments(find);
   const totalPage = Math.ceil(totalRecord / limitItems);
   const skip = (page - 1) * limitItems;
   const pagination = {
@@ -23,7 +37,7 @@ export const list = async (req: Request, res: Response) => {
 
   // Lấy danh sách log, sắp xếp theo thời gian mới nhất trước
   const recordList: any = await AdminLog
-    .find()
+    .find(find)
     .sort({
       createdAt: "desc"
     })
@@ -59,7 +73,7 @@ export const list = async (req: Request, res: Response) => {
       } else {
         // Trường hợp 3: Unknown user
         record.name = "N/A";
-        record.avatarUnkhown = "/admin/assets/images/users/unknown-avatar.png";
+        record.avatarUnknown = "/admin/assets/images/users/unknown-avatar.png";
       }
     }
   });

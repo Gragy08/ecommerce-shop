@@ -309,14 +309,21 @@ export const searchAndRankVariants = async (
 
   // Tìm số token khớp lớn nhất
   const maxMatched = Math.max(...scoredVariants.map((s) => s.matchedTokenCount));
-  // Chỉ lấy các ứng viên có số token khớp bằng max hoặc tối thiểu (max - 1 nếu query >= 3 từ)
-  const minRequiredTokens = tokens.length >= 3 ? Math.max(1, maxMatched - 1) : maxMatched;
+  // Nếu đã có ứng viên khớp đủ 100% từ khóa thì chỉ giữ nhóm khớp đủ; ngược lại mới nới lỏng (max - 1)
+  const minRequiredTokens =
+    maxMatched === tokens.length
+      ? maxMatched
+      : tokens.length >= 3
+        ? Math.max(1, maxMatched - 1)
+        : maxMatched;
   const filteredCandidates = scoredVariants.filter(
     (s) => s.matchedTokenCount >= minRequiredTokens
   );
 
-  // Sắp xếp điểm số giảm dần
-  filteredCandidates.sort((a, b) => b.score - a.score);
+  // Ưu tiên số từ khóa khớp nhiều nhất trước, cùng mức khớp mới xét điểm thưởng/phạt modifier
+  filteredCandidates.sort(
+    (a, b) => b.matchedTokenCount - a.matchedTokenCount || b.score - a.score
+  );
 
   // Format danh sách kết quả gửi về client
   const topVariants = filteredCandidates.slice(0, 35);
@@ -360,4 +367,94 @@ export const searchAndRankVariants = async (
   });
 
   return results;
+};
+
+/**
+ * Tìm kiếm & trả về danh sách productId theo thứ tự độ liên quan cho trang Client (BR-09).
+ * Kết hợp kết quả xếp hạng biến thể (ProductVariant + đồng nghĩa màu sắc/dung lượng/không dấu)
+ * với truy vấn fallback trực tiếp trên Product cho sản phẩm không có bảng biến thể.
+ */
+export const searchClientProductIds = async (
+  query: string,
+  options: { isWholesale?: boolean } = {}
+): Promise<string[]> => {
+  const qTrim = (query || "").trim();
+  if (!qTrim) return [];
+
+  const rankedIds: string[] = [];
+  const seen = new Set<string>();
+
+  // 1. Ưu tiên kết quả từ bộ xếp hạng biến thể thông minh (BR-09)
+  const variantMatches = await searchAndRankVariants(qTrim, options);
+  for (const item of variantMatches) {
+    const pid = String(item.productId || "");
+    if (pid && !seen.has(pid)) {
+      seen.add(pid);
+      rankedIds.push(pid);
+    }
+  }
+
+  // 2. Bổ sung sản phẩm khớp trực tiếp (hỗ trợ sản phẩm đơn không có ProductVariant)
+  const qNoAccent = removeVietnameseTones(qTrim);
+  const tokens = qNoAccent.split(/[\s,]+/).filter(Boolean);
+  if (tokens.length === 0) return rankedIds;
+
+  const tokenSynonymSets = tokens.map((t) => expandSynonyms(t));
+  const orConds: any[] = [
+    { name: new RegExp(escapeRegex(qTrim), "i") },
+    { search: new RegExp(escapeRegex(qNoAccent), "i") }
+  ];
+  for (const synList of tokenSynonymSets) {
+    for (const syn of synList) {
+      if (syn.length >= 2) {
+        const r = new RegExp(escapeRegex(syn), "i");
+        orConds.push({ name: r }, { search: r });
+      }
+    }
+  }
+
+  const fallbackProducts = await Product.find({
+    deleted: false,
+    status: "active",
+    $or: orConds
+  })
+    .select("_id name search variants")
+    .limit(120)
+    .lean();
+
+  const scoredFallback: { id: string; matched: number }[] = [];
+  for (const p of fallbackProducts as any[]) {
+    const pid = String(p._id);
+    if (seen.has(pid)) continue;
+
+    const variantText = Array.isArray(p.variants)
+      ? p.variants
+          .filter((v: any) => v && v.status !== false)
+          .map((v: any) =>
+            (v.attributeValue || [])
+              .map((a: any) => `${a.value || ""} ${a.label || ""}`)
+              .join(" ")
+          )
+          .join(" ")
+      : "";
+    const haystack = removeVietnameseTones(`${p.name || ""} ${p.search || ""} ${variantText}`);
+
+    let matched = 0;
+    for (const synList of tokenSynonymSets) {
+      if (synList.some((syn) => haystack.includes(removeVietnameseTones(syn)))) {
+        matched++;
+      }
+    }
+    if (matched >= tokens.length) {
+      scoredFallback.push({ id: pid, matched });
+    }
+  }
+
+  scoredFallback.sort((a, b) => b.matched - a.matched);
+  for (const s of scoredFallback) {
+    seen.add(s.id);
+    rankedIds.push(s.id);
+  }
+
+  return rankedIds;
 };

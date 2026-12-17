@@ -4,6 +4,7 @@ import Product from '../../models/product.model';
 import slugify from 'slugify';
 import AttributeProduct from '../../models/attribute-product.model';
 import { formatProductItem } from '../../helpers/product.helper';
+import { searchClientProductIds } from '../../helpers/product-search.helper';
 import Review from '../../models/review.model';
 import AccountUser from '../../models/account-user.model';
 
@@ -30,7 +31,12 @@ export const productByCategory = async (req: Request, res: Response) => {
     return;
   }
 
+  const isWholesale = Boolean(res.locals.isWholesale);
+
   const find: {
+    _id?: {
+      $in: string[]
+    },
     category?: string,
     status: string,
     deleted: boolean,
@@ -57,14 +63,12 @@ export const productByCategory = async (req: Request, res: Response) => {
   }
   // Hết Danh mục
 
-  // Từ khóa
-  if(req.query.keyword) {
-    const keyword = slugify(`${req.query.keyword}`, {
-      replacement: " ",
-      lower: true
-    });
-    const keywordRegex = new RegExp(keyword, "i");
-    find.search = keywordRegex;
+  // Từ khóa (tìm kiếm thông minh không dấu + đồng nghĩa màu sắc/dung lượng BR-09)
+  let rankedProductIds: string[] | null = null;
+  const rawKeyword = req.query.keyword ? `${req.query.keyword}`.trim() : "";
+  if(rawKeyword) {
+    rankedProductIds = await searchClientProductIds(rawKeyword, { isWholesale });
+    find._id = { $in: rankedProductIds };
   }
   // Hết Từ khóa
 
@@ -197,13 +201,23 @@ export const productByCategory = async (req: Request, res: Response) => {
   }
   // Hết Sắp xếp
 
-  const productList: any = await Product
-    .find(find)
-    .limit(limitItems)
-    .skip(skip)
-    .sort(sort)
-
-  const isWholesale = Boolean(res.locals.isWholesale);
+  let productList: any = [];
+  if (rankedProductIds && !req.query.sort) {
+    const rankMap = new Map(rankedProductIds.map((id, idx) => [id, idx]));
+    const allMatched: any[] = await Product.find(find);
+    allMatched.sort((a: any, b: any) => {
+      const ra = rankMap.has(String(a._id)) ? rankMap.get(String(a._id))! : Number.MAX_SAFE_INTEGER;
+      const rb = rankMap.has(String(b._id)) ? rankMap.get(String(b._id))! : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+    productList = allMatched.slice(skip, skip + limitItems);
+  } else {
+    productList = await Product
+      .find(find)
+      .limit(limitItems)
+      .skip(skip)
+      .sort(sort);
+  }
 
   for (const item of productList) {
     formatProductItem(item, isWholesale);
@@ -238,51 +252,62 @@ export const productByCategory = async (req: Request, res: Response) => {
 }
 
 export const suggest = async (req: Request, res: Response) => {
-  const find: {
-    status: string,
-    deleted: boolean,
-    priceNew: {
-      $gt: number
-    },
-    stock: {
-      $gt: number
-    },
-    search?: RegExp
-  } = {
-    deleted: false,
-    status: "active",
-    priceNew: {
-      $gt: 0
-    },
-    stock: {
-      $gt: 0
+  const isWholesale = Boolean(res.locals.isWholesale);
+  const rawKeyword = req.query.keyword ? `${req.query.keyword}`.trim() : "";
+
+  let productList: any[] = [];
+
+  if (rawKeyword) {
+    const rankedProductIds = await searchClientProductIds(rawKeyword, { isWholesale });
+    if (rankedProductIds.length > 0) {
+      const rankMap = new Map(rankedProductIds.map((id, idx) => [id, idx]));
+      const matched = await Product
+        .find({
+          _id: { $in: rankedProductIds },
+          deleted: false,
+          status: "active"
+        })
+        .select("images name slug priceNew priceOld priceWholeSale discount variants")
+        .lean();
+
+      matched.sort((a: any, b: any) => {
+        const ra = rankMap.has(String(a._id)) ? rankMap.get(String(a._id))! : Number.MAX_SAFE_INTEGER;
+        const rb = rankMap.has(String(b._id)) ? rankMap.get(String(b._id))! : Number.MAX_SAFE_INTEGER;
+        return ra - rb;
+      });
+      productList = matched.slice(0, 5);
     }
-  };
-
-  // Từ khóa
-  if(req.query.keyword) {
-    const keyword = slugify(`${req.query.keyword}`, {
-      replacement: " ",
-      lower: true
-    });
-    const keywordRegex = new RegExp(keyword, "i");
-    find.search = keywordRegex;
+  } else {
+    productList = await Product
+      .find({
+        deleted: false,
+        status: "active",
+        priceNew: { $gt: 0 }
+      })
+      .limit(5)
+      .sort({
+        position: "desc"
+      })
+      .select("images name slug priceNew priceOld priceWholeSale discount variants")
+      .lean();
   }
-  // Hết Từ khóa
 
-  const productList = await Product
-    .find(find)
-    .limit(5)
-    .sort({
-      position: "desc"
-    })
-    .select("images name slug priceNew priceOld")
-    .lean();
+  for (const item of productList) {
+    formatProductItem(item, isWholesale);
+  }
+
+  const cleanList = productList.map((item: any) => ({
+    images: item.images || [],
+    name: item.name,
+    slug: item.slug,
+    priceNew: Number(item.priceNew || 0),
+    priceOld: Number(item.priceOld || 0)
+  }));
 
   res.json({
     code: "success",
     message: "Thành công!",
-    list: productList
+    list: cleanList
   })
 }
 
