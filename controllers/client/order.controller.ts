@@ -442,19 +442,34 @@ export const paymentZalopayResult = async (req: Request, res: Response) => {
       // merchant cập nhật trạng thái cho đơn hàng
       let dataJson = JSON.parse(dataStr);
 
-      // Cập nhật trạng thái đơn hàng
+      // Cập nhật trạng thái đơn hàng & đồng bộ paidAmount + paymentLogs
       const [phone, orderCode] = dataJson.app_user.split("-");
-      await Order.updateOne({
+      const paidOrder: any = await Order.findOne({
         phone: phone,
         code: orderCode,
         deleted: false
-      }, {
-        paymentStatus: "paid"
       });
 
-      // Tích điểm
-      await addPointAfterPayment(orderCode);
-      // Hết Tích điểm 
+      if (paidOrder && paidOrder.paymentStatus !== "paid") {
+        const orderTotal = Number(paidOrder.total || 0);
+        paidOrder.paymentStatus = "paid";
+        paidOrder.paidAmount = orderTotal;
+        if (!Array.isArray(paidOrder.paymentLogs)) {
+          paidOrder.paymentLogs = [];
+        }
+        paidOrder.paymentLogs.push({
+          amount: orderTotal,
+          paymentMethod: "zalopay",
+          note: "Thanh toán trực tuyến thành công qua ZaloPay",
+          receivedAt: new Date(),
+          receivedByName: "ZaloPay Gateway"
+        });
+        await paidOrder.save();
+
+        // Tích điểm
+        await addPointAfterPayment(orderCode);
+        // Hết Tích điểm
+      }
 
       result.return_code = 1;
       result.return_message = "success";
@@ -554,17 +569,37 @@ export const paymentVNPayResult = async (req: Request, res: Response) => {
 
   if(secureHash === signed){
     const [ phone, orderCode ] = (vnp_Params['vnp_TxnRef'] as string).split('-');
-    await Order.findOneAndUpdate({
-      phone: phone,
-      code: orderCode,
-      deleted: false
-    }, {
-      paymentStatus: 'paid'
-    })
+    const responseCode = String(vnp_Params['vnp_ResponseCode'] || '');
 
-    // Tích điểm
-    await addPointAfterPayment(orderCode);
-    // Hết Tích điểm 
+    // Chỉ xác nhận đã thanh toán khi VNPay trả mã thành công '00'
+    if (responseCode === '00') {
+      const paidOrder: any = await Order.findOne({
+        phone: phone,
+        code: orderCode,
+        deleted: false
+      });
+
+      if (paidOrder && paidOrder.paymentStatus !== 'paid') {
+        const orderTotal = Number(paidOrder.total || 0);
+        paidOrder.paymentStatus = 'paid';
+        paidOrder.paidAmount = orderTotal;
+        if (!Array.isArray(paidOrder.paymentLogs)) {
+          paidOrder.paymentLogs = [];
+        }
+        paidOrder.paymentLogs.push({
+          amount: orderTotal,
+          paymentMethod: 'vnpay',
+          note: 'Thanh toán trực tuyến thành công qua VNPay',
+          receivedAt: new Date(),
+          receivedByName: 'VNPay Gateway'
+        });
+        await paidOrder.save();
+
+        // Tích điểm
+        await addPointAfterPayment(orderCode);
+        // Hết Tích điểm
+      }
+    }
 
     const settingGeneral = await getGeneral();
 

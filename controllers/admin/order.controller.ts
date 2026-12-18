@@ -974,8 +974,15 @@ export const edit = async (req: Request, res: Response): Promise<void> => {
 
     const total = Number(orderDetail.total || 0);
     const subTotal = Number(orderDetail.subTotal || 0);
-    const paidAmount = Number(orderDetail.paidAmount || 0);
-    const remainingDebt = Math.max(0, total - paidAmount);
+    const rawPaidAmount = Number(orderDetail.paidAmount || 0);
+    const isClosedOrder = ["cancelled", "returned"].includes(String(orderDetail.orderStatus || ""));
+    const isSettledPayment = ["paid", "refunded"].includes(String(orderDetail.paymentStatus || ""));
+    const paidAmount =
+      orderDetail.paymentStatus === "paid" && rawPaidAmount < total
+        ? total
+        : rawPaidAmount;
+    const remainingDebt =
+      isClosedOrder || isSettledPayment ? 0 : Math.max(0, total - paidAmount);
 
     orderDetail.totalFormatted = `${total.toLocaleString("vi-VN")} đ`;
     orderDetail.subTotalFormatted = `${subTotal.toLocaleString("vi-VN")} đ`;
@@ -1044,6 +1051,18 @@ export const editPatch = async (req: Request, res: Response): Promise<void> => {
       res.json({
         code: "error",
         message: "Đơn hàng đã hoàn thành chỉ có thể giữ nguyên hoặc chuyển sang Trả hàng!"
+      });
+      return;
+    }
+
+    // Không cho mở lại đơn đã hủy hoặc đã trả hàng
+    if (
+      ["cancelled", "returned"].includes(String(order.orderStatus || "")) &&
+      orderStatus !== order.orderStatus
+    ) {
+      res.json({
+        code: "error",
+        message: "Đơn hàng đã Hủy hoặc Trả hàng không thể chuyển sang trạng thái khác!"
       });
       return;
     }
@@ -1273,8 +1292,45 @@ export const editPatch = async (req: Request, res: Response): Promise<void> => {
       order.stockDeducted = false;
     }
 
+    const hasPaidMoney =
+      order.paymentStatus === "paid" ||
+      order.paymentStatus === "partially_paid" ||
+      Number(order.paidAmount || 0) > 0;
+
     order.orderStatus = orderStatus;
-    order.paymentStatus = orderStatus === "returned" ? "refunded" : paymentStatus;
+    if (orderStatus === "returned") {
+      order.paymentStatus = "refunded";
+    } else if (orderStatus === "cancelled") {
+      order.paymentStatus = hasPaidMoney ? "refunded" : "unpaid";
+      if (!hasPaidMoney) {
+        order.paidAmount = 0;
+      }
+    } else {
+      order.paymentStatus = paymentStatus;
+      const orderTotal = Number(order.total || 0);
+      const currentPaid = Number(order.paidAmount || 0);
+      if (paymentStatus === "paid" && currentPaid < orderTotal) {
+        const diff = orderTotal - currentPaid;
+        order.paidAmount = orderTotal;
+        const allowedLogMethods = ["money", "bank_transfer", "vnpay", "zalopay", "credit_card", "debt", "other"];
+        const logMethod = allowedLogMethods.includes(String(order.paymentMethod || ""))
+          ? order.paymentMethod
+          : "other";
+        if (!Array.isArray(order.paymentLogs)) {
+          order.paymentLogs = [];
+        }
+        order.paymentLogs.push({
+          amount: diff,
+          paymentMethod: logMethod,
+          note: "Xác nhận thanh toán đủ 100% khi cập nhật đơn hàng",
+          receivedAt: new Date(),
+          receivedBy: validAdminObjectId,
+          receivedByName: res.locals.accountAdmin ? res.locals.accountAdmin.fullName : "SuperAdmin"
+        });
+      } else if (paymentStatus === "unpaid") {
+        order.paidAmount = 0;
+      }
+    }
     order.note = note;
 
     if (orderStatus === "returned") {
@@ -1372,9 +1428,15 @@ export const bulkUpdatePatch = async (req: Request, res: Response): Promise<void
       await enrichOrderItemsMetadata(order);
 
       const targetOrderStatus = nextOrderStatus || order.orderStatus;
+      const hasPaidMoney =
+        order.paymentStatus === "paid" ||
+        order.paymentStatus === "partially_paid" ||
+        Number(order.paidAmount || 0) > 0;
       const targetPaymentStatus =
         targetOrderStatus === "returned"
           ? "refunded"
+          : targetOrderStatus === "cancelled"
+          ? (hasPaidMoney ? "refunded" : "unpaid")
           : (nextPaymentStatus || order.paymentStatus);
 
       // BR-05: Không cho quay ngược đơn đã hoàn thành
@@ -1384,6 +1446,15 @@ export const bulkUpdatePatch = async (req: Request, res: Response): Promise<void
         targetOrderStatus !== "returned"
       ) {
         errors.push(`${order.code}: Đơn đã hoàn thành không thể quay ngược trạng thái.`);
+        continue;
+      }
+
+      // BR-05: Không cho mở lại đơn đã hủy hoặc đã trả hàng
+      if (
+        ["cancelled", "returned"].includes(String(order.orderStatus || "")) &&
+        targetOrderStatus !== order.orderStatus
+      ) {
+        errors.push(`${order.code}: Đơn đã Hủy hoặc Trả hàng không thể chuyển trạng thái khác.`);
         continue;
       }
 
@@ -1533,7 +1604,25 @@ export const bulkUpdatePatch = async (req: Request, res: Response): Promise<void
       order.paymentStatus = targetPaymentStatus;
 
       if (targetPaymentStatus === "paid" && Number(order.paidAmount || 0) < Number(order.total || 0)) {
+        const diff = Number(order.total || 0) - Number(order.paidAmount || 0);
         order.paidAmount = Number(order.total || 0);
+        const allowedLogMethods = ["money", "bank_transfer", "vnpay", "zalopay", "credit_card", "debt", "other"];
+        const logMethod = allowedLogMethods.includes(String(order.paymentMethod || ""))
+          ? order.paymentMethod
+          : "other";
+        if (!Array.isArray(order.paymentLogs)) {
+          order.paymentLogs = [];
+        }
+        order.paymentLogs.push({
+          amount: diff,
+          paymentMethod: logMethod,
+          note: "Xác nhận thanh toán đủ 100% (cập nhật hàng loạt)",
+          receivedAt: new Date(),
+          receivedBy: validAdminObjectId,
+          receivedByName: res.locals.accountAdmin ? res.locals.accountAdmin.fullName : "SuperAdmin"
+        });
+      } else if (targetPaymentStatus === "unpaid") {
+        order.paidAmount = 0;
       }
 
       if (targetOrderStatus === "returned") {
@@ -1721,6 +1810,14 @@ export const returnOrderPatch = async (req: Request, res: Response): Promise<voi
       order.returnedAt = new Date();
       if (validAdminObjectId) order.returnedBy = validAdminObjectId;
     } else {
+      const hasPaidMoney =
+        order.paymentStatus === "paid" ||
+        order.paymentStatus === "partially_paid" ||
+        Number(order.paidAmount || 0) > 0;
+      order.paymentStatus = hasPaidMoney ? "refunded" : "unpaid";
+      if (!hasPaidMoney) {
+        order.paidAmount = 0;
+      }
       order.cancelReason = reason;
       order.cancelledAt = new Date();
       if (validAdminObjectId) order.cancelledBy = validAdminObjectId;
@@ -1944,6 +2041,14 @@ export const collectDebtPatch = async (req: Request, res: Response): Promise<voi
       res.json({
         code: "error",
         message: `Đơn hàng đang ở trạng thái "${order.orderStatus}", không thể thu nợ!`
+      });
+      return;
+    }
+
+    if (["paid", "refunded"].includes(order.paymentStatus || "")) {
+      res.json({
+        code: "error",
+        message: "Đơn hàng này đã thanh toán đủ hoặc đã hoàn tiền, không còn công nợ!"
       });
       return;
     }
