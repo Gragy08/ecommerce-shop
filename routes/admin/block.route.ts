@@ -1,7 +1,9 @@
 import { Router } from "express";
 import * as blockController from "../../controllers/admin/block.controller";
+import { checkPermission } from "../../middlewares/admin/authenticate.middleware";
 
 const router = Router();
+router.use(checkPermission("block-role"));
 
 router.get('/list', blockController.list);
 

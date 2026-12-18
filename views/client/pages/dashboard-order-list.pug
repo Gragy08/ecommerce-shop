@@ -149,6 +149,8 @@ block main
                                 stroke-linecap="round"
                                 )
                             | Đánh giá
+              if pagination && pagination.totalPage > 1
+                include ../partials/pagination-area.pug
   //
     ============================
     DSHBOARD END

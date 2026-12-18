@@ -205,10 +205,30 @@ export const permissionList = [
     id: "stock-receipt-delete",
     name: "Hủy phiếu nhập kho"
   },
-  // Bán hàng tại quầy (POS)
+  // Quản lý Đơn hàng & Bán hàng tại quầy (POS)
+  {
+    id: "order-role",
+    name: "Quản lý đơn hàng"
+  },
+  {
+    id: "order-list",
+    name: "Danh sách đơn hàng"
+  },
+  {
+    id: "order-edit",
+    name: "Chi tiết / Cập nhật đơn hàng & Thu nợ"
+  },
+  {
+    id: "order-delete",
+    name: "Xóa đơn hàng"
+  },
   {
     id: "order-pos",
     name: "Bán hàng tại quầy"
+  },
+  {
+    id: "order-reconciliation-report",
+    name: "Báo cáo đối soát đơn hàng & dòng tiền"
   },
   // Quản lý Khách hàng CRM
   {
@@ -277,9 +297,30 @@ export const permissionList = [
     id: "wholesale-debt-manage",
     name: "Quản lý công nợ đại lý tập trung"
   },
+  // Quản lý Đánh giá, Giao diện CMS, Tin nhắn & Cài đặt hệ thống
   {
-    id: "order-reconciliation-report",
-    name: "Báo cáo đối soát đơn hàng & dòng tiền"
+    id: "review-role",
+    name: "Quản lý đánh giá sản phẩm"
+  },
+  {
+    id: "block-role",
+    name: "Quản lý Block giao diện"
+  },
+  {
+    id: "template-role",
+    name: "Quản lý Template giao diện"
+  },
+  {
+    id: "chat-role",
+    name: "Quản lý Tin nhắn & Trợ lý AI"
+  },
+  {
+    id: "account-user-role",
+    name: "Quản lý tài khoản khách hàng"
+  },
+  {
+    id: "setting-role",
+    name: "Cài đặt hệ thống & API tích hợp"
   }
 ];
 

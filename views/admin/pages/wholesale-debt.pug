@@ -1,4 +1,5 @@
 extends ../layouts/default.pug
+include ../mixins/pagination.pug
 
 block main
   .row
@@ -64,7 +65,7 @@ block main
         .card-header
           .row.align-items-center
             .col
-              h4.card-title.mb-0 Danh sách công nợ đại lý (#{dealerRows.length})
+              h4.card-title.mb-0 Danh sách công nợ đại lý (#{pagination ? pagination.totalRecord : dealerRows.length})
             .col-auto.d-flex.gap-2
               a.btn.btn-success(href=`/${pathAdmin}/wholesale/orders/create`)
                 i.fa-solid.fa-store.me-1
@@ -174,6 +175,8 @@ block main
                 else
                   tr
                     td.text-center.text-muted.py-4(colspan="7") Chưa có đại lý nào khớp bộ lọc.
+          if pagination && pagination.totalPage > 1
+            +pagination()
 
   // Modal 1: Sổ công nợ chi tiết
   #dealerStatementModal.modal.fade(tabindex="-1")

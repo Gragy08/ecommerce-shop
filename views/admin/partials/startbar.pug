@@ -242,25 +242,28 @@
                   li.nav-item
                     a.nav-link(href=`/${pathAdmin}/coupon/list`) Danh sách mã giảm giá
                   // end nav-item
-          li.nav-item
-            a.nav-link(
-              aria-controls="sidebarOrder" 
-              aria-expanded="false" 
-              role="button" 
-              data-bs-toggle="collapse" 
-              href="#sidebarOrder"
-              )
-              i.iconoir-bag.menu-icon
-              span Quản lý đơn hàng
-            #sidebarOrder.collapse
-              ul.nav.flex-column
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/order/pos`) Bán hàng tại quầy
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/order/list`) Danh sách đơn hàng
-                if (permissions.includes("order-reconciliation-report"))
-                  li.nav-item
-                    a.nav-link(href=`/${pathAdmin}/order/reconciliation`) Đối soát đơn hàng
+          if (permissions.includes("order-role") || permissions.includes("order-list") || permissions.includes("order-pos") || permissions.includes("order-reconciliation-report"))
+            li.nav-item
+              a.nav-link(
+                aria-controls="sidebarOrder" 
+                aria-expanded="false" 
+                role="button" 
+                data-bs-toggle="collapse" 
+                href="#sidebarOrder"
+                )
+                i.iconoir-bag.menu-icon
+                span Quản lý đơn hàng
+              #sidebarOrder.collapse
+                ul.nav.flex-column
+                  if (permissions.includes("order-pos") || permissions.includes("order-role"))
+                    li.nav-item
+                      a.nav-link(href=`/${pathAdmin}/order/pos`) Bán hàng tại quầy
+                  if (permissions.includes("order-list") || permissions.includes("order-role"))
+                    li.nav-item
+                      a.nav-link(href=`/${pathAdmin}/order/list`) Danh sách đơn hàng
+                  if (permissions.includes("order-reconciliation-report"))
+                    li.nav-item
+                      a.nav-link(href=`/${pathAdmin}/order/reconciliation`) Đối soát đơn hàng
           if (permissions.includes("warranty-role") || permissions.includes("warranty-list"))
             li.nav-item
               a.nav-link(
@@ -280,12 +283,13 @@
                   if (permissions.includes("warranty-list"))
                     li.nav-item
                       a.nav-link(href=`/${pathAdmin}/warranty/list`) Danh sách phiếu bảo hành
-          li.nav-item
-            a.nav-link(
-              href=`/${pathAdmin}/review/list`
-              )
-              i.iconoir-star.menu-icon
-              span Quản lý đánh giá
+          if (permissions.includes("review-role"))
+            li.nav-item
+              a.nav-link(
+                href=`/${pathAdmin}/review/list`
+                )
+                i.iconoir-star.menu-icon
+                span Quản lý đánh giá
           if (permissions.includes("log-activity-role"))
             li.nav-item
               a.nav-link(
@@ -310,69 +314,73 @@
                 )
                 i.iconoir-page-star.menu-icon
                 span Quản lý file
-          li.nav-item
-            a.nav-link(
-              href=`/${pathAdmin}/block/list`
-              )
-              i.iconoir-orthogonal-view.menu-icon
-              span Quản lý block
-          li.nav-item
-            a.nav-link(
-              href=`/${pathAdmin}/template/list`
-              )
-              i.iconoir-orthogonal-view.menu-icon
-              span Quản lý template
-          li.nav-item
-            a.nav-link(
-              aria-controls="sidebarChat" 
-              aria-expanded="false" 
-              role="button" 
-              data-bs-toggle="collapse" 
-              href="#sidebarChat"
-              )
-              i.iconoir-chat-bubble.menu-icon
-              span Tin nhắn
-            #sidebarChat.collapse
-              ul.nav.flex-column
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/chat/list/my-chat`) Của bạn
-                // end nav-item
-          li.nav-item
-            a.nav-link(
-              aria-controls="sidebarSetting" 
-              aria-expanded="false" 
-              role="button" 
-              data-bs-toggle="collapse" 
-              href="#sidebarSetting"
-              )
-              i.iconoir-settings.menu-icon
-              span Cài đặt
-            #sidebarSetting.collapse
-              ul.nav.flex-column
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/setting/api-shipping`) API hãng vận chuyển
-                // end nav-item
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/setting/api-payment`) API cổng thanh toán
-                // end nav-item
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/setting/api-login-social`) API đăng nhập MXH
-                // end nav-item
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/setting/api-app-password`) API Mật khẩu ứng dụng
-                // end nav-item
-                li.nav-item
-                  a.nav-link(href=`/${pathAdmin}/setting/general`) Cài đặt chung
-                // end nav-item
-                li.nav-item
-                  a.nav-link(
-                    href="javascript:;"
-                    button-api
-                    data-method="PATCH"
-                    data-api=`/${pathAdmin}/setting/remove-cache`
-                  )
-                    | Xóa bộ nhớ đệm
-                // end nav-item
+          if (permissions.includes("block-role"))
+            li.nav-item
+              a.nav-link(
+                href=`/${pathAdmin}/block/list`
+                )
+                i.iconoir-orthogonal-view.menu-icon
+                span Quản lý block
+          if (permissions.includes("template-role"))
+            li.nav-item
+              a.nav-link(
+                href=`/${pathAdmin}/template/list`
+                )
+                i.iconoir-orthogonal-view.menu-icon
+                span Quản lý template
+          if (permissions.includes("chat-role"))
+            li.nav-item
+              a.nav-link(
+                aria-controls="sidebarChat" 
+                aria-expanded="false" 
+                role="button" 
+                data-bs-toggle="collapse" 
+                href="#sidebarChat"
+                )
+                i.iconoir-chat-bubble.menu-icon
+                span Tin nhắn
+              #sidebarChat.collapse
+                ul.nav.flex-column
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/chat/list/my-chat`) Của bạn
+                  // end nav-item
+          if (permissions.includes("setting-role"))
+            li.nav-item
+              a.nav-link(
+                aria-controls="sidebarSetting" 
+                aria-expanded="false" 
+                role="button" 
+                data-bs-toggle="collapse" 
+                href="#sidebarSetting"
+                )
+                i.iconoir-settings.menu-icon
+                span Cài đặt
+              #sidebarSetting.collapse
+                ul.nav.flex-column
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/setting/api-shipping`) API hãng vận chuyển
+                  // end nav-item
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/setting/api-payment`) API cổng thanh toán
+                  // end nav-item
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/setting/api-login-social`) API đăng nhập MXH
+                  // end nav-item
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/setting/api-app-password`) API Mật khẩu ứng dụng
+                  // end nav-item
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/setting/general`) Cài đặt chung
+                  // end nav-item
+                  li.nav-item
+                    a.nav-link(
+                      href="javascript:;"
+                      button-api
+                      data-method="PATCH"
+                      data-api=`/${pathAdmin}/setting/remove-cache`
+                    )
+                      | Xóa bộ nhớ đệm
+                  // end nav-item
     // end startbar-collapse
   // end startbar-menu
 // end startbar

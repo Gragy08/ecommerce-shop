@@ -271,6 +271,24 @@ export const debtDashboard = async (req: Request, res: Response): Promise<void> 
       })
       .sort((a, b) => b.overdueDebt - a.overdueDebt || b.currentDebt - a.currentDebt);
 
+    const limitItems = 10;
+    let page = 1;
+    if (req.query.page && parseInt(String(req.query.page)) > 0) {
+      page = parseInt(String(req.query.page));
+    }
+    const totalRecord = filteredDealers.length;
+    const totalPage = Math.ceil(totalRecord / limitItems) || 1;
+    if (page > totalPage) page = totalPage;
+    const skip = (page - 1) * limitItems;
+    const pagedDealers = filteredDealers.slice(skip, skip + limitItems);
+    const pagination = {
+      skip,
+      totalRecord,
+      totalPage,
+      currentPage: page,
+      limitItems
+    };
+
     const timelineLabels = Array.from(timelineMap.keys()).map((k) => moment(k, "YYYY-MM-DD").format("DD/MM"));
     const timelineDebtOut = Array.from(timelineMap.values()).map((v) => v.debtOut);
     const timelineCashIn = Array.from(timelineMap.values()).map((v) => v.cashIn);
@@ -303,7 +321,8 @@ export const debtDashboard = async (req: Request, res: Response): Promise<void> 
           agingBuckets.overdueOver30
         ])
       },
-      dealerRows: filteredDealers
+      dealerRows: pagedDealers,
+      pagination
     });
   } catch (error) {
     console.error("Error debtDashboard:", error);

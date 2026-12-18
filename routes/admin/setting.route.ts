@@ -1,7 +1,9 @@
 import { Router } from "express";
 import * as settingController from "../../controllers/admin/setting.controller";
+import { checkPermission } from "../../middlewares/admin/authenticate.middleware";
 
 const router = Router();
+router.use(checkPermission("setting-role"));
 
 router.get('/api-shipping', settingController.apiShipping);
 

@@ -1,4 +1,5 @@
 extends ../layouts/default.pug
+include ../mixins/pagination.pug
 
 block main
   .row
@@ -147,7 +148,7 @@ block main
           ul.nav.nav-tabs.card-header-tabs(role="tablist")
             li.nav-item
               button.nav-link.active(data-bs-toggle="tab" data-bs-target="#tabPeriodOrders" type="button")
-                | Danh sách đơn hàng (#{formattedOrders.length})
+                | Danh sách đơn hàng (#{pagination ? pagination.totalRecord : formattedOrders.length})
             li.nav-item
               button.nav-link(data-bs-toggle="tab" data-bs-target="#tabCashflowLogs" type="button")
                 | Sổ giao dịch thực thu (#{cashflowRows.length})
@@ -200,6 +201,9 @@ block main
                     else
                       tr
                         td.text-center.text-muted.py-4(colspan="9") Không có đơn hàng nào trong khoảng thời gian này.
+              if pagination && pagination.totalPage > 1
+                .p-3.pt-0
+                  +pagination()
 
             #tabCashflowLogs.tab-pane.fade
               .table-responsive

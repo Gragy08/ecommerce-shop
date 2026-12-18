@@ -222,6 +222,24 @@ export const reconciliationPage = async (req: Request, res: Response): Promise<v
   try {
     const data = await buildReconciliationData(req.query);
 
+    const limitItems = 15;
+    let page = 1;
+    if (req.query.page && parseInt(String(req.query.page)) > 0) {
+      page = parseInt(String(req.query.page));
+    }
+    const totalRecord = data.formattedOrders.length;
+    const totalPage = Math.ceil(totalRecord / limitItems) || 1;
+    if (page > totalPage) page = totalPage;
+    const skip = (page - 1) * limitItems;
+    const pagedOrders = data.formattedOrders.slice(skip, skip + limitItems);
+    const pagination = {
+      skip,
+      totalRecord,
+      totalPage,
+      currentPage: page,
+      limitItems
+    };
+
     const statusKeys = Object.keys(data.statusBuckets);
     const statusLabels = statusKeys.map((k) => data.statusBuckets[k].label);
     const statusCounts = statusKeys.map((k) => data.statusBuckets[k].count);
@@ -234,6 +252,8 @@ export const reconciliationPage = async (req: Request, res: Response): Promise<v
     res.render("admin/pages/order-reconciliation", {
       pageTitle: "Báo cáo Đối soát Đơn hàng & Dòng tiền",
       ...data,
+      formattedOrders: pagedOrders,
+      pagination,
       chartData: {
         statusLabels: JSON.stringify(statusLabels),
         statusCounts: JSON.stringify(statusCounts),

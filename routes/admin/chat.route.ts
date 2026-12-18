@@ -1,8 +1,10 @@
 import { Router } from "express";
 import * as chatController from "../../controllers/admin/chat.controller";
 import multer from "multer";
+import { checkPermission } from "../../middlewares/admin/authenticate.middleware";
 
 const router = Router();
+router.use(checkPermission("chat-role"));
 
 // Dùng memoryStorage để giữ file trong buffer
 const storage = multer.memoryStorage();

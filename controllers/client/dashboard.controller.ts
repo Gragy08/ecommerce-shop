@@ -417,14 +417,35 @@ export const orderList = async (req: Request, res: Response) => {
     ownerOr.push({ phone: userPhone });
   }
 
+  const find = {
+    $or: ownerOr,
+    deleted: false
+  };
+
+  const limitItems = 10;
+  let page = 1;
+  if (req.query.page && parseInt(String(req.query.page)) > 0) {
+    page = parseInt(String(req.query.page));
+  }
+
+  const totalRecord = await Order.countDocuments(find);
+  const totalPage = Math.ceil(totalRecord / limitItems) || 1;
+  if (page > totalPage) page = totalPage;
+  const skip = (page - 1) * limitItems;
+  const pagination = {
+    totalPage,
+    currentPage: page,
+    totalRecord,
+    skip
+  };
+
   const rawOrders: any[] = await Order
-    .find({
-      $or: ownerOr,
-      deleted: false
-    })
+    .find(find)
     .sort({
       createdAt: "desc"
-    });
+    })
+    .skip(skip)
+    .limit(limitItems);
 
   const orderList = rawOrders.map((o: any) => {
     const obj = o.toObject ? o.toObject() : o;
@@ -438,7 +459,8 @@ export const orderList = async (req: Request, res: Response) => {
   res.render("client/pages/dashboard-order-list", {
     pageTitle: "Danh sách đơn hàng",
     orderList,
-    dealerCredit
+    dealerCredit,
+    pagination
   });
 }
 
