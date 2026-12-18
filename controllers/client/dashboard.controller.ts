@@ -14,6 +14,7 @@ import InventoryItem from '../../models/inventory-item.model';
 import Customer from '../../models/customer.model';
 import moment from 'moment';
 import { syncAccountUserToCustomer } from '../admin/customer.controller';
+import { getDealerCreditProfile, computeOrderRemainingDebt } from '../../helpers/credit.helper';
 
 export const dashboard = async (req: Request, res: Response) => {
   const userId = res.locals.accountUser.id;
@@ -408,19 +409,36 @@ export const profileChangeAvatarPatch = async (req: Request, res: Response) => {
 
 export const orderList = async (req: Request, res: Response) => {
   const id = res.locals.accountUser.id;
+  const userPhone = String(res.locals.accountUser.phone || "").trim();
+  const isWholesale = Boolean(res.locals.isWholesale);
 
-  const orderList = await Order
+  const ownerOr: any[] = [{ userId: id }];
+  if (userPhone) {
+    ownerOr.push({ phone: userPhone });
+  }
+
+  const rawOrders: any[] = await Order
     .find({
-      userId: id,
+      $or: ownerOr,
       deleted: false
     })
     .sort({
       createdAt: "desc"
     });
-  
+
+  const orderList = rawOrders.map((o: any) => {
+    const obj = o.toObject ? o.toObject() : o;
+    obj.id = String(o._id);
+    obj.remainingDebt = computeOrderRemainingDebt(obj);
+    return obj;
+  });
+
+  const dealerCredit = isWholesale ? await getDealerCreditProfile(String(id)) : null;
+
   res.render("client/pages/dashboard-order-list", {
     pageTitle: "Danh sách đơn hàng",
-    orderList: orderList
+    orderList,
+    dealerCredit
   });
 }
 

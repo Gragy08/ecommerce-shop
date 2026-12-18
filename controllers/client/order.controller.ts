@@ -11,7 +11,7 @@ import moment from 'moment';
 import hmacSHA256 from 'crypto-js/hmac-sha256';
 import { renderFile } from 'pug';
 import fs from "fs";
-import { addPointAfterPayment } from '../../helpers/point.helper';
+import { addPointAfterPayment, addPointByAmount } from '../../helpers/point.helper';
 import { validateDealerDebtCheckout } from '../../helpers/credit.helper';
 import { pointConfig } from '../../configs/variable.config';
 import AccountUser from '../../models/account-user.model';
@@ -551,7 +551,8 @@ export const paymentVNPay = async (req: Request, res: Response) => {
   let vnpUrl = `${apiPayment.vnPayURL}`;
   let returnUrl = `${settingGeneral.domainWebsite}/order/payment-vnpay-result`;
   let orderId = `${phone}-${orderCode}-${Date.now()}`;
-  let amount = orderDetail.total || 0;
+  const remainingToPay = Math.max(0, Number(orderDetail.total || 0) - Number(orderDetail.paidAmount || 0));
+  let amount = remainingToPay > 0 ? remainingToPay : (orderDetail.total || 0);
   let bankCode = "";
   
   let locale = 'vn';
@@ -607,7 +608,9 @@ export const paymentVNPayResult = async (req: Request, res: Response) => {
   let signed = hmac.update(new Buffer(signData, 'utf-8')).digest("hex");     
 
   if(secureHash === signed){
-    const [ phone, orderCode ] = (vnp_Params['vnp_TxnRef'] as string).split('-');
+    const txnParts = String(vnp_Params['vnp_TxnRef'] || '').split('-');
+    const phone = txnParts[0] || '';
+    const orderCode = txnParts.length >= 3 ? txnParts.slice(1, -1).join('-') : (txnParts[1] || '');
     const responseCode = String(vnp_Params['vnp_ResponseCode'] || '');
 
     // Chỉ xác nhận đã thanh toán khi VNPay trả mã thành công '00'
@@ -620,23 +623,31 @@ export const paymentVNPayResult = async (req: Request, res: Response) => {
 
       if (paidOrder && paidOrder.paymentStatus !== 'paid') {
         const orderTotal = Number(paidOrder.total || 0);
+        const prevPaid = Number(paidOrder.paidAmount || 0);
+        const paidNow = Math.max(0, orderTotal - prevPaid) || orderTotal;
         paidOrder.paymentStatus = 'paid';
         paidOrder.paidAmount = orderTotal;
         if (!Array.isArray(paidOrder.paymentLogs)) {
           paidOrder.paymentLogs = [];
         }
         paidOrder.paymentLogs.push({
-          amount: orderTotal,
+          amount: paidNow,
           paymentMethod: 'vnpay',
-          note: 'Thanh toán trực tuyến thành công qua VNPay',
+          note: prevPaid > 0
+            ? 'Tất toán công nợ trực tuyến qua VNPay'
+            : 'Thanh toán trực tuyến thành công qua VNPay',
           receivedAt: new Date(),
           receivedByName: 'VNPay Gateway'
         });
         await paidOrder.save();
 
-        // Tích điểm
-        await addPointAfterPayment(orderCode);
-        // Hết Tích điểm
+        // Tích điểm theo số tiền vừa thanh toán
+        if (paidOrder.userId) {
+          await addPointByAmount(String(paidOrder.userId), paidNow);
+        } else if (paidOrder.phone) {
+          const matchedAcc: any = await AccountUser.findOne({ phone: paidOrder.phone, deleted: false }).select("_id").lean();
+          if (matchedAcc) await addPointByAmount(String(matchedAcc._id), paidNow);
+        }
       }
     }
 

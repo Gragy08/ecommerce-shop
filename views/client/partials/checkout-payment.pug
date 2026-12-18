@@ -64,13 +64,25 @@ div(class="checkout_payment")
       .d-flex.justify-content-between.mt-1
         small.text-muted Đã dùng #{dealerCredit.utilizationPercent}% hạn mức
         if dealerCredit.nextTierName
-          small.text-muted Cần +#{dealerCredit.pointsToNextTier.toLocaleString("vi-VN")}đ điểm lên #{dealerCredit.nextTierName}
+          small.text-muted Cần +#{dealerCredit.pointsToNextTier.toLocaleString("vi-VN")} điểm lên #{dealerCredit.nextTierName}
       if dealerCredit.creditStatus === "frozen"
-        .alert.alert-danger.py-1.px-2.mt-2.mb-0.small
-          | Tài khoản công nợ đang tạm khóa. Vui lòng chọn phương thức thanh toán khác hoặc liên hệ quản trị viên.
+        .alert.alert-danger.py-2.px-2.mt-2.mb-0.small
+          div.mb-2 Tài khoản công nợ đang tạm khóa. Bạn có thể thanh lý công nợ cũ hoặc chọn phương thức thanh toán khác để đặt hàng ngay.
+          .d-flex.flex-wrap.gap-2
+            a.btn.btn-sm.btn-danger(href="/dashboard/order/list") Thanh lý công nợ
+            button.btn.btn-sm.btn-outline-primary.btn-switch-payment(type="button" data-target="paymentMethodVNPay") Đổi sang VNPay
+            button.btn.btn-sm.btn-outline-secondary.btn-switch-payment(type="button" data-target="paymentMethodMoney") Đổi sang Tiền mặt
+      else if dealerCredit.availableCredit <= 0
+        .alert.alert-warning.py-2.px-2.mt-2.mb-0.small
+          div.mb-2 Hạn mức khả dụng đã hết (#{dealerCredit.availableCredit.toLocaleString("vi-VN")}đ). Vui lòng thanh lý bớt công nợ hiện tại hoặc đổi phương thức thanh toán khác để đặt đơn sỉ ngay mà không cần tất toán trước.
+          .d-flex.flex-wrap.gap-2
+            a.btn.btn-sm.btn-warning.text-dark.fw-semibold(href="/dashboard/order/list") Thanh lý bớt công nợ
+            button.btn.btn-sm.btn-outline-primary.btn-switch-payment(type="button" data-target="paymentMethodVNPay") Đổi sang VNPay
+            button.btn.btn-sm.btn-outline-secondary.btn-switch-payment(type="button" data-target="paymentMethodMoney") Đổi sang Tiền mặt
       else if dealerCredit.overdueDebt > 0
-        .alert.alert-warning.py-1.px-2.mt-2.mb-0.small
-          | Lưu ý: Bạn đang có #{dealerCredit.overdueOrderCount} đơn quá hạn (#{dealerCredit.overdueDebt.toLocaleString("vi-VN")}đ).
+        .alert.alert-warning.py-2.px-2.mt-2.mb-0.small
+          div.mb-2 Bạn đang có #{dealerCredit.overdueOrderCount} đơn quá hạn (#{dealerCredit.overdueDebt.toLocaleString("vi-VN")}đ).
+          a.btn.btn-sm.btn-outline-danger(href="/dashboard/order/list") Xem & thanh lý công nợ
     script.
       (function () {
         const radios = document.querySelectorAll('input[name="paymentMethod"]');
@@ -81,6 +93,15 @@ div(class="checkout_payment")
           box.style.display = checked && checked.value === 'debt' ? 'block' : 'none';
         };
         radios.forEach((r) => r.addEventListener('change', toggleBox));
+        document.querySelectorAll('.btn-switch-payment').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.target);
+            if (target) {
+              target.checked = true;
+              target.dispatchEvent(new Event('change'));
+            }
+          });
+        });
         toggleBox();
       })();
   button(

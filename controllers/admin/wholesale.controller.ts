@@ -1289,6 +1289,21 @@ export const wholesaleOrderCreatePost = async (req: Request, res: Response): Pro
         const creditProfile = await getDealerCreditProfile(String(dealer.accountUserId));
         if (creditProfile) {
           termDays = creditProfile.effectivePaymentTermDays;
+          const canBypassCredit = Boolean(policy.allowPosOverride && isPolicyOverride);
+          if (creditProfile.creditStatus === "frozen" && !canBypassCredit) {
+            res.json({
+              code: "error",
+              message: "Tài khoản công nợ của đại lý đang bị tạm khóa! Không thể tạo đơn ghi nợ."
+            });
+            return;
+          }
+          if (creditProfile.currentDebt + debtRemaining > creditProfile.effectiveCreditLimit && !canBypassCredit) {
+            res.json({
+              code: "error",
+              message: `Vượt hạn mức công nợ đại lý! Hạn mức: ${creditProfile.effectiveCreditLimit.toLocaleString("vi-VN")}đ, Dư nợ hiện tại: ${creditProfile.currentDebt.toLocaleString("vi-VN")}đ, Khả dụng: ${creditProfile.availableCredit.toLocaleString("vi-VN")}đ (Ghi nợ thêm: ${debtRemaining.toLocaleString("vi-VN")}đ).`
+            });
+            return;
+          }
         }
       }
       dueDate = calculateDueDate(new Date(), termDays);

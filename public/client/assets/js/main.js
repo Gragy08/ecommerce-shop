@@ -821,6 +821,8 @@ const drawCart = () => {
                 const totalPercent = (c.currentTotal / c.minOrderTotal) * 100;
                 const maxPercent = Math.min(100, Math.max(qtyPercent, totalPercent));
 
+                const modeWord = c.conditionMode === "and" ? "VÀ" : "HOẶC";
+                const missingWord = c.conditionMode === "and" ? "và" : "hoặc";
                 wholesaleAlert.innerHTML = `
                   <div class="alert alert-warning p-3 mb-3 rounded-3 border-0">
                     <div class="d-flex align-items-center gap-2 mb-1">
@@ -828,8 +830,8 @@ const drawCart = () => {
                       <strong class="text-dark small">Chưa đủ điều kiện đơn sỉ!</strong>
                     </div>
                     <small class="text-muted d-block mb-2">
-                      Chính sách yêu cầu: tối thiểu <strong>${c.minQuantity} máy</strong> HOẶC tổng đơn từ <strong>${c.minOrderTotal.toLocaleString("vi-VN")} đ</strong>.<br/>
-                      Bạn còn thiếu: <strong>${c.missingQuantity} máy</strong> hoặc <strong>${c.missingTotal.toLocaleString("vi-VN")} đ</strong>.
+                      Chính sách yêu cầu: tối thiểu <strong>${c.minQuantity} máy</strong> ${modeWord} tổng đơn từ <strong>${c.minOrderTotal.toLocaleString("vi-VN")} đ</strong>.<br/>
+                      Bạn còn thiếu: <strong>${c.missingQuantity} máy</strong> ${missingWord} <strong>${c.missingTotal.toLocaleString("vi-VN")} đ</strong>.
                     </small>
                     <div class="progress" style="height: 6px;">
                       <div class="progress-bar bg-warning" role="progressbar" style="width: ${maxPercent}%"></div>

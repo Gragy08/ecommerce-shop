@@ -121,40 +121,36 @@ block main
                     textarea#policyNote.form-control(name="policyNote" rows="2") #{policy.policyNote}
 
                   .col-md-12.mt-3
-                    .card.border.shadow-none.mb-0
-                      .card-header.bg-light.d-flex.justify-content-between.align-items-center.py-2
-                        div
-                          h6.mb-0.fw-bold.text-primary
-                            i.las.la-award.me-1
-                            | Bảng Phân hạng Tín dụng & Kỳ hạn Công nợ theo Điểm tích lũy (totalPoint)
-                          small.text-muted Quy đổi 10.000đ thực thu = 1 điểm. Hạn mức & kỳ hạn tự động áp dụng khi Đại lý chọn Công nợ trên Web.
-                        button#btnAddCreditTier.btn.btn-sm.btn-outline-primary(type="button")
-                          i.las.la-plus.me-1
-                          | Thêm hạng
-                      .card-body.p-2
-                        .table-responsive
-                          table.table.table-sm.align-middle.mb-0#creditTiersTable
-                            thead.table-light
-                              tr
-                                th Tên hạng
-                                th Điểm tối thiểu (totalPoint)
-                                th Hạn mức công nợ (đ)
-                                th Kỳ hạn thanh toán (ngày)
-                                th.text-end(style="width: 56px") Xóa
-                            tbody#creditTiersBody
-                              each tier in (policy.creditTiers || [])
-                                tr.credit-tier-row
-                                  td
-                                    input.form-control.form-control-sm.tier-name(type="text" value=tier.name required)
-                                  td
-                                    input.form-control.form-control-sm.tier-min-point(type="number" min="0" step="100" value=tier.minPoint required)
-                                  td
-                                    input.form-control.form-control-sm.tier-credit-limit(type="number" min="0" step="1000000" value=tier.creditLimit required)
-                                  td
-                                    input.form-control.form-control-sm.tier-term-days(type="number" min="1" max="365" value=tier.paymentTermDays required)
-                                  td.text-end
-                                    button.btn.btn-sm.btn-outline-danger.btn-remove-tier(type="button" title="Xóa hạng")
-                                      i.las.la-trash
+                    .d-flex.justify-content-between.align-items-center.mb-2
+                      div
+                        h6.mb-0.fw-semibold Bảng phân hạng tín dụng & kỳ hạn công nợ
+                        small.text-muted Quy đổi 10.000đ thực thu = 1 điểm. Áp dụng chung cho cả đơn công nợ trên Web và lên đơn sỉ tại quầy.
+                      button#btnAddCreditTier.btn.btn-sm.btn-outline-primary(type="button")
+                        i.las.la-plus.me-1
+                        | Thêm hạng
+                    .table-responsive.border.rounded
+                      table.table.table-sm.align-middle.mb-0#creditTiersTable
+                        thead.table-light
+                          tr
+                            th Tên hạng
+                            th Điểm tích lũy tối thiểu
+                            th Hạn mức công nợ (đ)
+                            th Kỳ hạn (ngày)
+                            th.text-end(style="width: 56px") Xóa
+                        tbody#creditTiersBody
+                          each tier in (policy.creditTiers || [])
+                            tr.credit-tier-row
+                              td
+                                input.form-control.form-control-sm.tier-name(type="text" value=tier.name required)
+                              td
+                                input.form-control.form-control-sm.tier-min-point(type="number" min="0" step="100" value=tier.minPoint required)
+                              td
+                                input.form-control.form-control-sm.tier-credit-limit(type="number" min="0" step="1000000" value=tier.creditLimit required)
+                              td
+                                input.form-control.form-control-sm.tier-term-days(type="number" min="1" max="365" value=tier.paymentTermDays required)
+                              td.text-end
+                                a.btn-remove-tier(href="javascript:;" title="Xóa hạng")
+                                  i.las.la-trash-alt.text-danger.fs-18
 
               .col-lg-4
                 .card.border.shadow-none.bg-light-subtle.h-100
@@ -212,7 +208,7 @@ block script
           <td><input class="form-control form-control-sm tier-min-point" type="number" min="0" step="100" value="0" required></td>
           <td><input class="form-control form-control-sm tier-credit-limit" type="number" min="0" step="1000000" value="20000000" required></td>
           <td><input class="form-control form-control-sm tier-term-days" type="number" min="1" max="365" value="15" required></td>
-          <td class="text-end"><button class="btn btn-sm btn-outline-danger btn-remove-tier" type="button" title="Xóa hạng"><i class="las la-trash"></i></button></td>
+          <td class="text-end"><a class="btn-remove-tier" href="javascript:;" title="Xóa hạng"><i class="las la-trash-alt text-danger fs-18"></i></a></td>
         `;
         tiersBody.appendChild(tr);
       });

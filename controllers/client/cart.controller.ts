@@ -87,10 +87,18 @@ export const list = async (req: Request, res: Response) => {
 
     const minQuantity = policy.minQuantity || 4;
     const minOrderTotal = policy.minOrderTotal || 20000000;
-    const isQualified = isWholesale ? (totalImeiQuantity >= minQuantity || totalCartAmount >= minOrderTotal) : true;
+    const meetsQty = totalImeiQuantity >= minQuantity;
+    const meetsTotal = totalCartAmount >= minOrderTotal;
+    const isQualified = !isWholesale || !policy.enabled
+      ? true
+      : policy.conditionMode === "and"
+      ? (meetsQty && meetsTotal)
+      : (meetsQty || meetsTotal);
 
     const wholesaleConstraint = {
       isWholesale,
+      enabled: policy.enabled,
+      conditionMode: policy.conditionMode,
       minQuantity,
       minOrderTotal,
       currentQuantity: totalImeiQuantity,

@@ -30,6 +30,21 @@ block main
           div(class="dashboard_content mt_100")
             h3(class="dashboard_title")
               | #{pageTitle}
+            if dealerCredit
+              .alert.alert-light.border.rounded-3.p-3.mb-3
+                .row.g-2.align-items-center
+                  .col-md-3
+                    small.text-muted.d-block Hạng Đại lý
+                    strong.text-primary Hạng #{dealerCredit.tierName} (#{dealerCredit.totalPoint.toLocaleString("vi-VN")} điểm)
+                  .col-md-3
+                    small.text-muted.d-block Hạn mức tín dụng
+                    strong #{dealerCredit.effectiveCreditLimit.toLocaleString("vi-VN")}đ
+                  .col-md-3
+                    small.text-muted.d-block Dư nợ hiện tại
+                    strong.text-danger #{dealerCredit.currentDebt.toLocaleString("vi-VN")}đ
+                  .col-md-3
+                    small.text-muted.d-block Hạn mức khả dụng
+                    strong.text-success #{dealerCredit.availableCredit.toLocaleString("vi-VN")}đ
             div(class="dashboard_order_table")
               .table-responsive
                 table
@@ -46,7 +61,10 @@ block main
                       tr
                         td #{order.code}
                         td #{order.createdAt.toLocaleString("vi-VN")}
-                        td #{order.total.toLocaleString("vi-VN")}đ
+                        td
+                          div #{order.total.toLocaleString("vi-VN")}đ
+                          if order.remainingDebt > 0
+                            small.text-danger.fw-semibold Còn nợ: #{order.remainingDebt.toLocaleString("vi-VN")}đ
                         td
                           case order.paymentMethod
                             when "money"
@@ -55,11 +73,21 @@ block main
                               | VNPay
                             when "zalopay"
                               | ZaloPay
+                            when "bank_transfer"
+                              | Chuyển khoản
+                            when "debt"
+                              | Công nợ
+                            when "installment"
+                              | Trả góp
+                            default
+                              | #{order.paymentMethod}
                         td
                           div Thanh toán: 
                             case order.paymentStatus
                               when "unpaid"
                                 | Chưa thanh toán
+                              when "partially_paid"
+                                | Thanh toán 1 phần
                               when "paid"
                                 | Đã thanh toán
                               when "refunded"
@@ -79,6 +107,12 @@ block main
                               when "returned"
                                 | Đã trả hàng
                         td
+                          if order.remainingDebt > 0 && !["cancelled", "returned"].includes(order.orderStatus)
+                            a.btn.btn-sm.btn-warning.text-dark.fw-semibold.mb-1.d-inline-block(
+                              href=`/order/payment-vnpay?orderCode=${encodeURIComponent(order.code)}&phone=${encodeURIComponent(order.phone || '')}`
+                              style="padding: 4px 10px; font-size: 12px;"
+                            ) Thanh lý công nợ (VNPay)
+                            br
                           a(href=`/dashboard/order/detail/${order.id}`)
                             svg.size-6(
                               stroke="currentColor" 

@@ -142,10 +142,10 @@ const buildReconciliationData = async (query: any) => {
 
   // Thống kê sổ giao dịch THỰC THU trong kỳ theo phương thức (BR-12)
   const methodTotals: Record<string, { label: string; amount: number; count: number; fromOldDebt: number }> = {
-    money: { label: "Tiền mặt (Két sắt / COD)", amount: 0, count: 0, fromOldDebt: 0 },
+    money: { label: "Tiền mặt / COD", amount: 0, count: 0, fromOldDebt: 0 },
     bank_transfer: { label: "Chuyển khoản ngân hàng", amount: 0, count: 0, fromOldDebt: 0 },
-    vnpay: { label: "Cổng VNPay", amount: 0, count: 0, fromOldDebt: 0 },
-    zalopay: { label: "Cổng ZaloPay", amount: 0, count: 0, fromOldDebt: 0 },
+    vnpay: { label: "VNPay", amount: 0, count: 0, fromOldDebt: 0 },
+    zalopay: { label: "ZaloPay", amount: 0, count: 0, fromOldDebt: 0 },
     other: { label: "Thẻ / Trả góp / Khác", amount: 0, count: 0, fromOldDebt: 0 }
   };
 
