@@ -16,6 +16,7 @@ import { upsertCustomerFromOrder, syncCustomerOrdersByPhone } from "./customer.c
 import { syncStockToProduct, ensureDefaultVariantsForProducts } from "../../helpers/variant.helper";
 import { searchAndRankVariants, escapeRegex } from "../../helpers/product-search.helper";
 import { logAdminAction } from "../../helpers/log.helper";
+import { addPointByAmount } from "../../helpers/point.helper";
 
 /**
  * Tự động bổ sung variantId, variantSku, inventoryType cho các đơn hàng cũ chưa có thông tin biến thể
@@ -666,84 +667,140 @@ export const printInvoice = async (req: Request, res: Response): Promise<void> =
 };
 
 // [GET] /admin/order/list
+// Helper dùng chung xây dựng bộ lọc đơn hàng cho Danh sách & Xuất CSV (BR-12)
+export const buildOrderFilterQuery = async (query: any) => {
+  const find: any = {
+    deleted: false
+  };
+
+  const channel = typeof query.channel === "string" ? query.channel.trim() : "";
+  if (["online", "pos"].includes(channel)) {
+    if (channel === "online") {
+      find.$and = find.$and || [];
+      find.$and.push({ $or: [{ channel: "online" }, { channel: { $exists: false } }] });
+    } else {
+      find.channel = "pos";
+    }
+  }
+
+  const orderType = typeof query.orderType === "string" ? query.orderType.trim() : "";
+  if (["retail", "wholesale"].includes(orderType)) {
+    if (orderType === "wholesale") {
+      find.orderType = "wholesale";
+    } else {
+      find.$and = find.$and || [];
+      find.$and.push({ $or: [{ orderType: "retail" }, { orderType: { $exists: false } }] });
+    }
+  }
+
+  const orderStatus = typeof query.orderStatus === "string" ? query.orderStatus.trim() : "";
+  if (["pending", "confirmed", "shipping", "completed", "cancelled", "returned"].includes(orderStatus)) {
+    find.orderStatus = orderStatus;
+  }
+
+  const paymentStatus = typeof query.paymentStatus === "string" ? query.paymentStatus.trim() : "";
+  if (["unpaid", "partially_paid", "paid", "refunded"].includes(paymentStatus)) {
+    find.paymentStatus = paymentStatus;
+  }
+
+  const paymentMethod = typeof query.paymentMethod === "string" ? query.paymentMethod.trim() : "";
+  if (["money", "bank_transfer", "debt", "installment", "vnpay", "zalopay"].includes(paymentMethod)) {
+    find.paymentMethod = paymentMethod;
+  }
+
+  const installmentProvider =
+    typeof query.installmentProvider === "string" ? query.installmentProvider.trim() : "";
+  if (["home_credit", "mirae_asset", "hd_saison"].includes(installmentProvider)) {
+    find.paymentMethod = "installment";
+    find["installmentInfo.provider"] = installmentProvider;
+  }
+
+  const settlementStatus =
+    typeof query.settlementStatus === "string" ? query.settlementStatus.trim() : "";
+  if (["pending", "settled"].includes(settlementStatus)) {
+    find.paymentMethod = "installment";
+    find["installmentInfo.settlementStatus"] = settlementStatus;
+  }
+
+  const fromDate = typeof query.fromDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.fromDate.trim())
+    ? query.fromDate.trim()
+    : "";
+  const toDate = typeof query.toDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.toDate.trim())
+    ? query.toDate.trim()
+    : "";
+
+  if (fromDate || toDate) {
+    find.createdAt = {};
+    if (fromDate) {
+      find.createdAt.$gte = new Date(`${fromDate}T00:00:00+07:00`);
+    }
+    if (toDate) {
+      find.createdAt.$lte = new Date(`${toDate}T23:59:59.999+07:00`);
+    }
+  }
+
+  const keyword = typeof query.keyword === "string" ? query.keyword.trim() : "";
+  if (keyword) {
+    const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+
+    const matchedDealers = await WholesaleRegistration.find({
+      $or: [{ storeName: regex }, { fullName: regex }],
+      status: "approved",
+      deleted: false
+    }).select("phone").lean();
+    const matchedPhones = matchedDealers.map((d: any) => d.phone).filter(Boolean);
+
+    find.$and = find.$and || [];
+    const orConditions: any[] = [
+      { code: regex },
+      { fullName: regex },
+      { phone: regex },
+      { "items.identifiers": regex },
+      { "items.name": regex },
+      { "items.variantSku": regex },
+      { "installmentInfo.contractCode": regex },
+      { "installmentInfo.cccd": regex }
+    ];
+    if (matchedPhones.length > 0) {
+      orConditions.push({ phone: { $in: matchedPhones } });
+    }
+    find.$and.push({ $or: orConditions });
+  }
+
+  const exportParams = new URLSearchParams();
+  if (keyword) exportParams.set("keyword", keyword);
+  if (channel) exportParams.set("channel", channel);
+  if (orderType) exportParams.set("orderType", orderType);
+  if (orderStatus) exportParams.set("orderStatus", orderStatus);
+  if (paymentStatus) exportParams.set("paymentStatus", paymentStatus);
+  if (paymentMethod) exportParams.set("paymentMethod", paymentMethod);
+  if (installmentProvider) exportParams.set("installmentProvider", installmentProvider);
+  if (settlementStatus) exportParams.set("settlementStatus", settlementStatus);
+  if (fromDate) exportParams.set("fromDate", fromDate);
+  if (toDate) exportParams.set("toDate", toDate);
+
+  return {
+    find,
+    filters: {
+      keyword,
+      channel,
+      orderType,
+      orderStatus,
+      paymentStatus,
+      paymentMethod,
+      installmentProvider,
+      settlementStatus,
+      fromDate,
+      toDate
+    },
+    exportQueryString: exportParams.toString()
+  };
+};
+
+// [GET] /admin/order/list
 export const list = async (req: Request, res: Response): Promise<void> => {
   try {
-    const find: any = {
-      deleted: false
-    };
-
-    const channel = typeof req.query.channel === "string" ? req.query.channel.trim() : "";
-    if (["online", "pos"].includes(channel)) {
-      if (channel === "online") {
-        find.$and = find.$and || [];
-        find.$and.push({ $or: [{ channel: "online" }, { channel: { $exists: false } }] });
-      } else {
-        find.channel = "pos";
-      }
-    }
-
-    const orderType = typeof req.query.orderType === "string" ? req.query.orderType.trim() : "";
-    if (["retail", "wholesale"].includes(orderType)) {
-      if (orderType === "wholesale") {
-        find.orderType = "wholesale";
-      } else {
-        find.$and = find.$and || [];
-        find.$and.push({ $or: [{ orderType: "retail" }, { orderType: { $exists: false } }] });
-      }
-    }
-
-    const orderStatus = typeof req.query.orderStatus === "string" ? req.query.orderStatus.trim() : "";
-    if (["pending", "confirmed", "shipping", "completed", "cancelled", "returned"].includes(orderStatus)) {
-      find.orderStatus = orderStatus;
-    }
-
-    const paymentMethod = typeof req.query.paymentMethod === "string" ? req.query.paymentMethod.trim() : "";
-    if (["money", "bank_transfer", "installment", "vnpay", "zalopay"].includes(paymentMethod)) {
-      find.paymentMethod = paymentMethod;
-    }
-
-    const installmentProvider =
-      typeof req.query.installmentProvider === "string" ? req.query.installmentProvider.trim() : "";
-    if (["home_credit", "mirae_asset", "hd_saison"].includes(installmentProvider)) {
-      find.paymentMethod = "installment";
-      find["installmentInfo.provider"] = installmentProvider;
-    }
-
-    const settlementStatus =
-      typeof req.query.settlementStatus === "string" ? req.query.settlementStatus.trim() : "";
-    if (["pending", "settled"].includes(settlementStatus)) {
-      find.paymentMethod = "installment";
-      find["installmentInfo.settlementStatus"] = settlementStatus;
-    }
-
-    const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim() : "";
-    if (keyword) {
-      const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-
-      // Tìm thêm SĐT của đại lý có tên cửa hàng hoặc tên người đại diện khớp keyword (chỉ đại lý đã duyệt)
-      const matchedDealers = await WholesaleRegistration.find({
-        $or: [{ storeName: regex }, { fullName: regex }],
-        status: "approved",
-        deleted: false
-      }).select("phone").lean();
-      const matchedPhones = matchedDealers.map((d: any) => d.phone).filter(Boolean);
-
-      find.$and = find.$and || [];
-      const orConditions: any[] = [
-        { code: regex },
-        { fullName: regex },
-        { phone: regex },
-        { "items.identifiers": regex },
-        { "items.name": regex },
-        { "items.variantSku": regex },
-        { "installmentInfo.contractCode": regex },
-        { "installmentInfo.cccd": regex }
-      ];
-      if (matchedPhones.length > 0) {
-        orConditions.push({ phone: { $in: matchedPhones } });
-      }
-      find.$and.push({ $or: orConditions });
-    }
+    const { find, filters, exportQueryString } = await buildOrderFilterQuery(req.query);
 
     const limitItems = 15;
     let page = 1;
@@ -861,15 +918,8 @@ export const list = async (req: Request, res: Response): Promise<void> => {
       pageTitle: "Quản lý đơn hàng",
       recordList,
       pagination,
-      filters: {
-        keyword,
-        channel,
-        orderType,
-        orderStatus,
-        paymentMethod,
-        installmentProvider,
-        settlementStatus
-      },
+      filters,
+      exportQueryString,
       stats: {
         totalOrders,
         completedOrders,
@@ -2107,19 +2157,32 @@ export const collectDebtPatch = async (req: Request, res: Response): Promise<voi
 
     await order.save();
 
+    // Cộng điểm tích lũy totalPoint theo số tiền thực thu (10.000đ = 1 điểm) để nâng hạng tín dụng đại lý
+    let earnedPoints = 0;
+    let targetUserId = order.userId && mongoose.isValidObjectId(order.userId) ? String(order.userId) : "";
+    if (!targetUserId && order.phone) {
+      const matchedAcc: any = await AccountUser.findOne({ phone: order.phone, deleted: false }).select("_id").lean();
+      if (matchedAcc) targetUserId = String(matchedAcc._id);
+    }
+    if (targetUserId) {
+      earnedPoints = await addPointByAmount(targetUserId, collectAmount);
+    }
+
     await logAdminAction(
       req as any,
-      `Thu công nợ đơn hàng ${order.code}: ${collectAmount.toLocaleString("vi-VN")} đ (Đã thu: ${newPaidAmount.toLocaleString("vi-VN")} đ, Còn nợ: ${remainingDebt.toLocaleString("vi-VN")} đ)`
+      `Thu công nợ đơn hàng ${order.code}: ${collectAmount.toLocaleString("vi-VN")} đ (Đã thu: ${newPaidAmount.toLocaleString("vi-VN")} đ, Còn nợ: ${remainingDebt.toLocaleString("vi-VN")} đ${earnedPoints > 0 ? `, +${earnedPoints} điểm` : ""})`
     );
 
+    const pointSuffix = earnedPoints > 0 ? ` (+${earnedPoints.toLocaleString("vi-VN")} điểm tích lũy)` : "";
     res.json({
       code: "success",
       message: remainingDebt <= 0
-        ? `Đã thu ${collectAmount.toLocaleString("vi-VN")} đ thành công! Đơn hàng đã được thanh toán ĐỦ 100%.`
-        : `Đã thu ${collectAmount.toLocaleString("vi-VN")} đ thành công! Số tiền còn nợ: ${remainingDebt.toLocaleString("vi-VN")} đ.`,
+        ? `Đã thu ${collectAmount.toLocaleString("vi-VN")} đ thành công! Đơn hàng đã được thanh toán ĐỦ 100%${pointSuffix}.`
+        : `Đã thu ${collectAmount.toLocaleString("vi-VN")} đ thành công! Số tiền còn nợ: ${remainingDebt.toLocaleString("vi-VN")} đ${pointSuffix}.`,
       collectedAmount: collectAmount,
       newPaidAmount,
       remainingDebt,
+      earnedPoints,
       paymentStatus: order.paymentStatus
     });
   } catch (error) {
@@ -2228,19 +2291,99 @@ export const deletePatch = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-// [GET] /admin/order/export/csv
-export const exportCSV = async (_req: Request, res: Response): Promise<void> => {
+// [GET] /admin/order/export/csv — Xuất CSV chuẩn tiếng Việt khớp 100% bộ lọc hiện tại (BR-12)
+export const exportCSV = async (req: Request, res: Response): Promise<void> => {
   try {
-    const orderList = await Order.find({ deleted: false }).sort({ createdAt: -1 }).lean();
+    const { find, filters } = await buildOrderFilterQuery(req.query);
+    const orderList: any[] = await Order.find(find).sort({ createdAt: -1 }).lean();
 
-    const parser = new Parser();
-    let csv = parser.parse(orderList);
-    csv = "\uFEFF" + csv;
+    const orderStatusLabels: Record<string, string> = {
+      pending: "Chờ xác nhận",
+      confirmed: "Đã xác nhận",
+      shipping: "Đang giao",
+      completed: "Hoàn thành",
+      cancelled: "Đã hủy",
+      returned: "Trả hàng"
+    };
+    const paymentStatusLabels: Record<string, string> = {
+      unpaid: "Chưa thanh toán",
+      partially_paid: "Thanh toán 1 phần",
+      paid: "Đã thanh toán đủ",
+      refunded: "Đã hoàn tiền"
+    };
+    const paymentMethodLabels: Record<string, string> = {
+      money: "Tiền mặt / COD",
+      bank_transfer: "Chuyển khoản",
+      vnpay: "VNPay",
+      zalopay: "ZaloPay",
+      debt: "Công nợ đại lý",
+      installment: "Trả góp",
+      credit_card: "Quẹt thẻ"
+    };
 
-    res.header("Content-Type", "text/csv");
-    res.attachment("orders.csv");
+    const formattedRows = orderList.map((o) => {
+      const total = Number(o.total || 0);
+      const paid = Number(o.paidAmount || 0);
+      const isClosed = ["cancelled", "returned"].includes(String(o.orderStatus || ""));
+      const isSettled = ["paid", "refunded"].includes(String(o.paymentStatus || ""));
+      const remaining = isClosed || isSettled ? 0 : Math.max(0, total - paid);
+      const imeis = (o.items || [])
+        .flatMap((it: any) => (Array.isArray(it.identifiers) ? it.identifiers : []))
+        .filter(Boolean)
+        .join(" | ");
+      const itemSummary = (o.items || [])
+        .map((it: any) => `${it.name || ""} x${it.quantity || 1}`)
+        .join("; ");
+
+      return {
+        "Mã đơn": o.code || "",
+        "Ngày tạo": o.createdAt ? moment(o.createdAt).format("DD/MM/YYYY HH:mm") : "",
+        "Kênh bán": o.channel === "pos" ? "Tại quầy (POS)" : "Online Web",
+        "Loại đơn": o.orderType === "wholesale" ? "Khách sỉ (B2B)" : "Khách lẻ (B2C)",
+        "Khách hàng": o.fullName || "",
+        "Số điện thoại": o.phone ? `'${o.phone}` : "",
+        "Sản phẩm": itemSummary,
+        "Danh sách IMEI": imeis,
+        "Trạng thái đơn": orderStatusLabels[o.orderStatus] || o.orderStatus || "",
+        "TT thanh toán": paymentStatusLabels[o.paymentStatus] || o.paymentStatus || "",
+        "PT thanh toán": paymentMethodLabels[o.paymentMethod] || o.paymentMethod || "",
+        "Tổng tiền (đ)": total,
+        "Đã thu (đ)": paid,
+        "Còn nợ (đ)": remaining,
+        "Hạn thanh toán": o.dueDate ? moment(o.dueDate).format("DD/MM/YYYY") : "",
+        "Ghi chú": String(o.note || "").replace(/\r?\n/g, " | ")
+      };
+    });
+
+    const fields = [
+      "Mã đơn",
+      "Ngày tạo",
+      "Kênh bán",
+      "Loại đơn",
+      "Khách hàng",
+      "Số điện thoại",
+      "Sản phẩm",
+      "Danh sách IMEI",
+      "Trạng thái đơn",
+      "TT thanh toán",
+      "PT thanh toán",
+      "Tổng tiền (đ)",
+      "Đã thu (đ)",
+      "Còn nợ (đ)",
+      "Hạn thanh toán",
+      "Ghi chú"
+    ];
+    const parser = new Parser({ fields });
+    const csv = "\uFEFF" + (formattedRows.length > 0 ? parser.parse(formattedRows) : fields.join(","));
+
+    const suffix = filters.fromDate || filters.toDate
+      ? `_${filters.fromDate || "start"}_to_${filters.toDate || "now"}`
+      : `_${moment().format("YYYYMMDD")}`;
+    res.header("Content-Type", "text/csv; charset=utf-8");
+    res.attachment(`don-hang${suffix}.csv`);
     res.send(csv);
   } catch (err) {
     console.error("Export CSV error:", err);
+    res.status(500).send("Lỗi khi xuất báo cáo CSV!");
   }
 };

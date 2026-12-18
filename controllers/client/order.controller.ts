@@ -12,6 +12,7 @@ import hmacSHA256 from 'crypto-js/hmac-sha256';
 import { renderFile } from 'pug';
 import fs from "fs";
 import { addPointAfterPayment } from '../../helpers/point.helper';
+import { validateDealerDebtCheckout } from '../../helpers/credit.helper';
 import { pointConfig } from '../../configs/variable.config';
 import AccountUser from '../../models/account-user.model';
 import { getApiPayment, getApiShipping, getGeneral, getWholesalePolicy } from '../../configs/setting.config';
@@ -128,22 +129,37 @@ export const createPost = async (req: Request, res: Response) => {
   // Kiểm tra ràng buộc điều kiện đơn hàng đại lý
   if (isWholesale) {
     const policy = await getWholesalePolicy();
-    const totalQuantity = dataFinal.items.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0);
-    const totalItemsAmount = dataFinal.items.reduce((sum: number, it: any) => sum + (it.price * (Number(it.quantity) || 1)), 0);
-    const minQty = policy.minQuantity || 4;
-    const minTotal = policy.minOrderTotal || 20000000;
+    if (policy.enabled) {
+      const totalQuantity = dataFinal.items.reduce((sum: number, it: any) => {
+        if (policy.countOnlyImei && it.inventoryType !== "imei") return sum;
+        return sum + (Number(it.quantity) || 1);
+      }, 0);
+      const totalItemsAmount = dataFinal.items.reduce((sum: number, it: any) => sum + (it.price * (Number(it.quantity) || 1)), 0);
+      const minQty = policy.minQuantity || 3;
+      const minTotal = policy.minOrderTotal || 20000000;
+      const meetsQty = totalQuantity >= minQty;
+      const meetsTotal = totalItemsAmount >= minTotal;
+      const isPolicyValid = policy.conditionMode === "and" ? (meetsQty && meetsTotal) : (meetsQty || meetsTotal);
 
-    if (totalQuantity < minQty && totalItemsAmount < minTotal) {
-      res.json({
-        code: "error",
-        message: `Đơn hàng đại lý chưa đạt điều kiện tối thiểu (tối thiểu ${minQty} máy hoặc tổng đơn từ ${minTotal.toLocaleString("vi-VN")} đ)!`
-      });
-      return;
+      if (!isPolicyValid) {
+        res.json({
+          code: "error",
+          message: `Đơn hàng đại lý chưa đạt điều kiện tối thiểu (${policy.conditionMode === "and" ? `tối thiểu ${minQty} máy VÀ tổng đơn từ` : `tối thiểu ${minQty} máy HOẶC tổng đơn từ`} ${minTotal.toLocaleString("vi-VN")} đ)!`
+        });
+        return;
+      }
     }
 
     dataFinal.orderType = "wholesale";
     dataFinal.priceTypeApplied = "wholesale";
   } else {
+    if (dataFinal.paymentMethod === "debt") {
+      res.json({
+        code: "error",
+        message: "Phương thức thanh toán Công nợ chỉ áp dụng cho tài khoản Đại lý đã được duyệt!"
+      });
+      return;
+    }
     dataFinal.orderType = "retail";
     dataFinal.priceTypeApplied = "retail";
   }
@@ -303,6 +319,29 @@ export const createPost = async (req: Request, res: Response) => {
 
   // Trường total
   dataFinal.total = dataFinal.subTotal + dataFinal.shipping.fee - dataFinal.discount - dataFinal.pointDiscount;
+  if (dataFinal.total < 0) dataFinal.total = 0;
+
+  // BR-11: Kiểm soát hạn mức công nợ & tự động tính kỳ hạn thanh toán cho đơn ghi nợ B2B trên Web
+  if (dataFinal.paymentMethod === "debt") {
+    const creditCheck = await validateDealerDebtCheckout(String(dataFinal.userId || ""), dataFinal.total);
+    if (!creditCheck.ok) {
+      // Hoàn lại lượt mã giảm giá nếu đã tăng trước đó
+      if (req.body.coupon && dataFinal.discount > 0) {
+        await Coupon.updateOne(
+          { code: req.body.coupon.trim(), deleted: false },
+          { $inc: { usedCount: -1 } }
+        );
+      }
+      res.json({
+        code: "error",
+        message: creditCheck.message || "Không đủ hạn mức công nợ để đặt đơn!"
+      });
+      return;
+    }
+    dataFinal.paidAmount = 0;
+    dataFinal.paymentStatus = "unpaid";
+    dataFinal.dueDate = creditCheck.dueDate;
+  }
 
   // Lưu dữ liệu vào CSDL
   const newRecord = new Order(dataFinal);

@@ -1,10 +1,14 @@
 import { Router } from "express";
 import * as orderController from "../../controllers/admin/order.controller";
+import * as reconciliationController from "../../controllers/admin/order-reconciliation.controller";
+import { checkPermission } from "../../middlewares/admin/authenticate.middleware";
 
 const router = Router();
 
 router.get("/", orderController.list);
 router.get("/list", orderController.list);
+router.get("/reconciliation", checkPermission("order-reconciliation-report"), reconciliationController.reconciliationPage);
+router.get("/reconciliation/export-cashflow", checkPermission("order-reconciliation-report"), reconciliationController.exportCashflowCSV);
 
 router.get("/pos", orderController.pos);
 router.post("/pos/create", orderController.createPosPost);

@@ -7,7 +7,9 @@ import AccountUser from "../../models/account-user.model";
 import Customer from "../../models/customer.model";
 import Order from "../../models/order.model";
 import Setting from "../../models/setting.model";
-import { getWholesalePolicy } from "../../configs/setting.config";
+import { getWholesalePolicy, normalizeCreditTiers } from "../../configs/setting.config";
+import { getDealerCreditProfile, calculateDueDate } from "../../helpers/credit.helper";
+import { addPointByAmount } from "../../helpers/point.helper";
 import { logAdminAction } from "../../helpers/log.helper";
 import { syncCustomerOrdersByPhone, upsertCustomerFromOrder } from "./customer.controller";
 import Product from "../../models/product.model";
@@ -613,6 +615,7 @@ export const settingsPatch = async (req: Request, res: Response): Promise<void> 
     const countOnlyImei = Boolean(req.body.countOnlyImei);
     const allowPosOverride = Boolean(req.body.allowPosOverride);
     const policyNote = String(req.body.policyNote || "").trim();
+    const creditTiers = normalizeCreditTiers(req.body.creditTiers);
 
     const policyData = {
       enabled,
@@ -621,7 +624,8 @@ export const settingsPatch = async (req: Request, res: Response): Promise<void> 
       conditionMode,
       countOnlyImei,
       allowPosOverride,
-      policyNote
+      policyNote,
+      creditTiers
     };
 
     const existing = await Setting.findOne({ key: "wholesale_policy" });
@@ -1278,6 +1282,18 @@ export const wholesaleOrderCreatePost = async (req: Request, res: Response): Pro
       }
     ] : [];
 
+    let dueDate: Date | null = null;
+    if (chosenPaymentMethod === "debt" && debtRemaining > 0) {
+      let termDays = 15;
+      if (dealer.accountUserId) {
+        const creditProfile = await getDealerCreditProfile(String(dealer.accountUserId));
+        if (creditProfile) {
+          termDays = creditProfile.effectivePaymentTermDays;
+        }
+      }
+      dueDate = calculateDueDate(new Date(), termDays);
+    }
+
     const newOrder = await Order.create({
       code,
       channel: "pos",
@@ -1286,6 +1302,7 @@ export const wholesaleOrderCreatePost = async (req: Request, res: Response): Pro
       cashierId: validAdminObjectId,
       cashierName,
       stockDeducted: true,
+      dueDate,
       userId: dealer.accountUserId || undefined,
       customerId: dealer.customerId || undefined,
       fullName: fullName || dealer.fullName,

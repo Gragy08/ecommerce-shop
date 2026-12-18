@@ -52,16 +52,19 @@ block main
           .row.align-items-center
             .col
               h4.card-title #{pageTitle}
-            .col-auto.d-flex.gap-2
+            .col-auto.d-flex.flex-wrap.gap-2
+              a.btn.btn-info.text-white(href=`/${pathAdmin}/order/reconciliation`)
+                i.fa-solid.fa-chart-pie.me-1
+                | Đối soát đơn hàng
               a.btn.btn-success(href=`/${pathAdmin}/wholesale/orders/create`)
                 i.fa-solid.fa-store.me-1
                 | Lên đơn sỉ
               a.btn.btn-primary(href=`/${pathAdmin}/order/pos`)
                 i.fa-solid.fa-cash-register.me-1
                 | Bán hàng tại quầy
-              a.btn.btn-outline-secondary(href=`/${pathAdmin}/order/export/csv`)
+              a.btn.btn-outline-secondary(href=`/${pathAdmin}/order/export/csv${exportQueryString ? '?' + exportQueryString : ''}`)
                 i.fa-solid.fa-file-csv.me-1
-                | Xuất CSV
+                | Xuất CSV (theo lọc)
         .card-body.pt-0
           form.row.g-2.mb-3(method="GET" action=`/${pathAdmin}/order/list`)
             .col-lg-3.col-md-6
@@ -72,24 +75,45 @@ block main
                 placeholder="Tìm mã đơn, tên KH, đại lý, SĐT, IMEI..."
               )
             .col-lg-2.col-md-3.col-6
+              input.form-control(
+                type="date"
+                name="fromDate"
+                value=(filters && filters.fromDate ? filters.fromDate : "")
+                title="Từ ngày"
+              )
+            .col-lg-2.col-md-3.col-6
+              input.form-control(
+                type="date"
+                name="toDate"
+                value=(filters && filters.toDate ? filters.toDate : "")
+                title="Đến ngày"
+              )
+            .col-lg-2.col-md-3.col-6
               select.form-select(name="orderType")
                 option(value="" selected=(!filters || !filters.orderType)) Tất cả loại đơn
                 option(value="wholesale" selected=(filters && filters.orderType == "wholesale")) Khách sỉ
                 option(value="retail" selected=(filters && filters.orderType == "retail")) Khách lẻ
-            .col-lg-2.col-md-3.col-6
+            .col-lg-3.col-md-3.col-6
               select.form-select(name="channel")
                 option(value="" selected=(!filters || !filters.channel)) Tất cả kênh bán
                 option(value="pos" selected=(filters && filters.channel == "pos")) Tại cửa hàng
                 option(value="online" selected=(filters && filters.channel == "online")) Online Web
             .col-lg-2.col-md-3.col-6
               select.form-select(name="paymentMethod")
-                option(value="" selected=(!filters || !filters.paymentMethod)) Tất cả thanh toán
+                option(value="" selected=(!filters || !filters.paymentMethod)) Tất cả PT thanh toán
                 option(value="money" selected=(filters && filters.paymentMethod == "money")) Tiền mặt
                 option(value="bank_transfer" selected=(filters && filters.paymentMethod == "bank_transfer")) Chuyển khoản
                 option(value="debt" selected=(filters && filters.paymentMethod == "debt")) Công nợ
                 option(value="installment" selected=(filters && filters.paymentMethod == "installment")) Trả góp
                 option(value="vnpay" selected=(filters && filters.paymentMethod == "vnpay")) VNPay
                 option(value="zalopay" selected=(filters && filters.paymentMethod == "zalopay")) ZaloPay
+            .col-lg-2.col-md-3.col-6
+              select.form-select(name="paymentStatus")
+                option(value="" selected=(!filters || !filters.paymentStatus)) Tất cả TT thanh toán
+                option(value="unpaid" selected=(filters && filters.paymentStatus == "unpaid")) Chưa thanh toán
+                option(value="partially_paid" selected=(filters && filters.paymentStatus == "partially_paid")) Thanh toán 1 phần
+                option(value="paid" selected=(filters && filters.paymentStatus == "paid")) Đã thanh toán đủ
+                option(value="refunded" selected=(filters && filters.paymentStatus == "refunded")) Đã hoàn tiền
             .col-lg-2.col-md-4.col-6
               select.form-select(name="orderStatus")
                 option(value="" selected=(!filters || !filters.orderStatus)) Tất cả TT đơn
@@ -99,13 +123,14 @@ block main
                 option(value="completed" selected=(filters && filters.orderStatus == "completed")) Hoàn thành
                 option(value="returned" selected=(filters && filters.orderStatus == "returned")) Trả hàng
                 option(value="cancelled" selected=(filters && filters.orderStatus == "cancelled")) Đã hủy
-            .col-lg-3.col-md-8.col-6.d-flex.gap-2
-              select.form-select(name="settlementStatus")
+            .col-lg-6.col-md-8.col-6.d-flex.flex-wrap.gap-2
+              select.form-select(name="settlementStatus" style="max-width: 210px;")
                 option(value="" selected=(!filters || !filters.settlementStatus)) Giải ngân trả góp
                 option(value="pending" selected=(filters && filters.settlementStatus == "pending")) Chờ đối tác giải ngân
                 option(value="settled" selected=(filters && filters.settlementStatus == "settled")) Đã giải ngân
               button.btn.btn-primary.px-3(type="submit" title="Tìm kiếm & Lọc")
-                i.fa-solid.fa-magnifying-glass
+                i.fa-solid.fa-magnifying-glass.me-1
+                | Lọc
               a.btn.btn-light.border(href=`/${pathAdmin}/order/list` title="Xóa bộ lọc")
                 i.fa-solid.fa-rotate-left
           #bulkOrderActionBar.alert.alert-primary.d-none.align-items-center.justify-content-between.flex-wrap.gap-2.py-2.px-3.mb-3

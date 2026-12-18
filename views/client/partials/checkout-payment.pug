@@ -22,6 +22,67 @@ div(class="checkout_payment")
       value="zalopay"
       )
     label.form-check-label(for="paymentMethodZaloPay") Thanh toán qua ZaloPay
+  if isWholesale && dealerCredit
+    .form-check.mt-2
+      input#paymentMethodDebt.form-check-input(
+        name="paymentMethod"
+        type="radio"
+        value="debt"
+        disabled=(dealerCredit.creditStatus === "frozen")
+        )
+      label.form-check-label.fw-semibold.text-primary(for="paymentMethodDebt")
+        | Ghi nhận công nợ Đại lý (Thanh toán sau)
+        span.badge.bg-primary.ms-1 Hạng #{dealerCredit.tierName}
+    #dealerCreditInfoBox.mt-2.p-3.rounded.border.bg-light(style="display:none; font-size: 13px;")
+      .d-flex.justify-content-between.align-items-center.mb-2
+        strong.text-primary
+          i.fas.fa-shield-alt.me-1
+          | Thông tin tín dụng Đại lý
+        span.badge(class=(dealerCredit.creditStatus === "frozen" ? "bg-danger" : "bg-success"))
+          | #{dealerCredit.creditStatus === "frozen" ? "Đang tạm khóa" : `Hạng ${dealerCredit.tierName} (${dealerCredit.totalPoint.toLocaleString("vi-VN")} điểm)`}
+      .d-flex.justify-content-between.mb-1
+        span.text-muted Hạn mức tín dụng:
+        strong #{dealerCredit.effectiveCreditLimit.toLocaleString("vi-VN")}đ
+      .d-flex.justify-content-between.mb-1
+        span.text-muted Dư nợ hiện tại:
+        strong.text-danger #{dealerCredit.currentDebt.toLocaleString("vi-VN")}đ
+      .d-flex.justify-content-between.mb-1
+        span.text-muted Hạn mức khả dụng:
+        strong.text-success #{dealerCredit.availableCredit.toLocaleString("vi-VN")}đ
+      .d-flex.justify-content-between.mb-2
+        span.text-muted Kỳ hạn thanh toán:
+        strong #{dealerCredit.effectivePaymentTermDays} ngày kể từ ngày đặt
+      .progress(style="height: 6px;")
+        .progress-bar(
+          class=(dealerCredit.utilizationPercent >= 85 ? "bg-danger" : dealerCredit.utilizationPercent >= 60 ? "bg-warning" : "bg-success")
+          role="progressbar"
+          style=`width: ${dealerCredit.utilizationPercent}%`
+          aria-valuenow=dealerCredit.utilizationPercent
+          aria-valuemin="0"
+          aria-valuemax="100"
+        )
+      .d-flex.justify-content-between.mt-1
+        small.text-muted Đã dùng #{dealerCredit.utilizationPercent}% hạn mức
+        if dealerCredit.nextTierName
+          small.text-muted Cần +#{dealerCredit.pointsToNextTier.toLocaleString("vi-VN")}đ điểm lên #{dealerCredit.nextTierName}
+      if dealerCredit.creditStatus === "frozen"
+        .alert.alert-danger.py-1.px-2.mt-2.mb-0.small
+          | Tài khoản công nợ đang tạm khóa. Vui lòng chọn phương thức thanh toán khác hoặc liên hệ quản trị viên.
+      else if dealerCredit.overdueDebt > 0
+        .alert.alert-warning.py-1.px-2.mt-2.mb-0.small
+          | Lưu ý: Bạn đang có #{dealerCredit.overdueOrderCount} đơn quá hạn (#{dealerCredit.overdueDebt.toLocaleString("vi-VN")}đ).
+    script.
+      (function () {
+        const radios = document.querySelectorAll('input[name="paymentMethod"]');
+        const box = document.getElementById('dealerCreditInfoBox');
+        if (!box) return;
+        const toggleBox = () => {
+          const checked = document.querySelector('input[name="paymentMethod"]:checked');
+          box.style.display = checked && checked.value === 'debt' ? 'block' : 'none';
+        };
+        radios.forEach((r) => r.addEventListener('change', toggleBox));
+        toggleBox();
+      })();
   button(
     class="common_btn" 
     type="submit"

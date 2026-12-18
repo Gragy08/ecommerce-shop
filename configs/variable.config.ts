@@ -272,6 +272,14 @@ export const permissionList = [
   {
     id: "wholesale-order-create",
     name: "Lên đơn hàng sỉ cho đại lý"
+  },
+  {
+    id: "wholesale-debt-manage",
+    name: "Quản lý công nợ đại lý tập trung"
+  },
+  {
+    id: "order-reconciliation-report",
+    name: "Báo cáo đối soát đơn hàng & dòng tiền"
   }
 ];
 

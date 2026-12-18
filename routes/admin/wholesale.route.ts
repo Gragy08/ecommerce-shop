@@ -1,9 +1,17 @@
 import { Router } from "express";
 import * as wholesaleController from "../../controllers/admin/wholesale.controller";
+import * as debtController from "../../controllers/admin/debt.controller";
+import { checkPermission } from "../../middlewares/admin/authenticate.middleware";
 
 const router = Router();
 
 router.get("/list", wholesaleController.dealerList);
+
+// Quản lý công nợ đại lý tập trung & dòng tiền (BR-11)
+router.get("/debt", checkPermission("wholesale-debt-manage"), debtController.debtDashboard);
+router.get("/debt/dealer/:userId", checkPermission("wholesale-debt-manage"), debtController.dealerStatementJson);
+router.post("/debt/collect/:userId", checkPermission("wholesale-debt-manage"), debtController.quickCollectFifoPost);
+router.patch("/debt/credit-config/:userId", checkPermission("wholesale-debt-manage"), debtController.updateDealerCreditConfigPatch);
 
 // Lên đơn hàng sỉ (Đại lý)
 router.get("/orders/create", wholesaleController.wholesaleOrderCreate);

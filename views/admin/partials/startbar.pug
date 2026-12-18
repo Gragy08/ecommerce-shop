@@ -212,6 +212,9 @@
                   if (permissions.includes("wholesale-order-create") || permissions.includes("wholesale-role"))
                     li.nav-item
                       a.nav-link(href=`/${pathAdmin}/wholesale/orders/create`) Lên đơn sỉ
+                  if (permissions.includes("wholesale-debt-manage") || permissions.includes("wholesale-role"))
+                    li.nav-item
+                      a.nav-link(href=`/${pathAdmin}/wholesale/debt`) Quản lý công nợ
                   li.nav-item
                     a.nav-link(href=`/${pathAdmin}/wholesale/list`) Danh sách đại lý
                   if (permissions.includes("wholesale-registration-list") || permissions.includes("wholesale-approval"))
@@ -255,6 +258,9 @@
                   a.nav-link(href=`/${pathAdmin}/order/pos`) Bán hàng tại quầy
                 li.nav-item
                   a.nav-link(href=`/${pathAdmin}/order/list`) Danh sách đơn hàng
+                if (permissions.includes("order-reconciliation-report"))
+                  li.nav-item
+                    a.nav-link(href=`/${pathAdmin}/order/reconciliation`) Đối soát đơn hàng
           if (permissions.includes("warranty-role") || permissions.includes("warranty-list"))
             li.nav-item
               a.nav-link(

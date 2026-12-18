@@ -1,0 +1,453 @@
+extends ../layouts/default.pug
+
+block main
+  .row
+    .col-12
+      // Thanh lọc khoảng ngày & trạng thái
+      .card.mb-3
+        .card-body.py-3
+          form.row.g-2.align-items-end(method="GET" action=`/${pathAdmin}/wholesale/debt`)
+            .col-lg-3.col-md-6
+              label.form-label.small.fw-semibold.mb-1 Tìm kiếm đại lý
+              input.form-control.form-control-sm(
+                type="text"
+                name="keyword"
+                value=filters.keyword
+                placeholder="Tên cửa hàng, họ tên, SĐT, hạng..."
+              )
+            .col-lg-2.col-md-3.col-6
+              label.form-label.small.fw-semibold.mb-1 Từ ngày
+              input.form-control.form-control-sm(type="date" name="fromDate" value=filters.fromDate)
+            .col-lg-2.col-md-3.col-6
+              label.form-label.small.fw-semibold.mb-1 Đến ngày
+              input.form-control.form-control-sm(type="date" name="toDate" value=filters.toDate)
+            .col-lg-2.col-md-4.col-6
+              label.form-label.small.fw-semibold.mb-1 Lọc tình trạng
+              select.form-select.form-select-sm(name="statusFilter")
+                option(value="all" selected=(filters.statusFilter === "all")) Tất cả đại lý
+                option(value="has_debt" selected=(filters.statusFilter === "has_debt")) Đang có dư nợ
+                option(value="overdue" selected=(filters.statusFilter === "overdue")) Đang quá hạn
+                option(value="frozen" selected=(filters.statusFilter === "frozen")) Đang khóa tín dụng
+            .col-lg-3.col-md-8.col-6.d-flex.gap-2
+              button.btn.btn-sm.btn-primary(type="submit")
+                i.las.la-filter.me-1
+                | Lọc dữ liệu
+              a.btn.btn-sm.btn-light.border(href=`/${pathAdmin}/wholesale/debt`) Đặt lại
+              a.btn.btn-sm.btn-outline-secondary(href=`/${pathAdmin}/wholesale/settings` title="Cấu hình bảng phân hạng tín dụng")
+                i.las.la-cog
+
+      // 4 KPI Dòng tiền Công nợ (Output / Input / AR / Overdue)
+      .row.g-3.mb-3
+        .col-xl-3.col-md-6
+          .card.mb-0.h-100.border-start.border-4.border-warning
+            .card-body.p-3
+              .d-flex.justify-content-between.align-items-start
+                div
+                  span.text-muted.small.fw-semibold Công nợ phát sinh trong kỳ (Output)
+                  h4.mb-1.mt-1.text-warning #{kpi.periodNewDebt.toLocaleString("vi-VN")} đ
+                  small.text-muted #{filters.fromDate} → #{filters.toDate}
+                .avatar-sm.bg-warning-subtle.rounded-circle.d-flex.align-items-center.justify-content-center
+                  i.las.la-arrow-up.fs-4.text-warning
+        .col-xl-3.col-md-6
+          .card.mb-0.h-100.border-start.border-4.border-success
+            .card-body.p-3
+              .d-flex.justify-content-between.align-items-start
+                div
+                  span.text-muted.small.fw-semibold Tiền thu hồi công nợ trong kỳ (Input)
+                  h4.mb-1.mt-1.text-success #{kpi.periodCollectedDebt.toLocaleString("vi-VN")} đ
+                  small(class=(kpi.netCashflow >= 0 ? "text-success" : "text-danger"))
+                    | Ròng: #{kpi.netCashflow >= 0 ? "+" : ""}#{kpi.netCashflow.toLocaleString("vi-VN")} đ
+                .avatar-sm.bg-success-subtle.rounded-circle.d-flex.align-items-center.justify-content-center
+                  i.las.la-arrow-down.fs-4.text-success
+        .col-xl-3.col-md-6
+          .card.mb-0.h-100.border-start.border-4.border-primary
+            .card-body.p-3
+              .d-flex.justify-content-between.align-items-start
+                div
+                  span.text-muted.small.fw-semibold Tổng dư nợ phải thu hiện tại
+                  h4.mb-1.mt-1.text-primary #{kpi.totalCurrentReceivable.toLocaleString("vi-VN")} đ
+                  small.text-muted Trên #{kpi.totalDealers} đại lý hoạt động
+                .avatar-sm.bg-primary-subtle.rounded-circle.d-flex.align-items-center.justify-content-center
+                  i.las.la-wallet.fs-4.text-primary
+        .col-xl-3.col-md-6
+          .card.mb-0.h-100.border-start.border-4.border-danger
+            .card-body.p-3
+              .d-flex.justify-content-between.align-items-start
+                div
+                  span.text-muted.small.fw-semibold Tổng nợ quá hạn thanh toán
+                  h4.mb-1.mt-1.text-danger #{kpi.totalOverdueDebt.toLocaleString("vi-VN")} đ
+                  small.text-danger #{kpi.overdueDealerCount} đại lý có đơn quá hạn
+                .avatar-sm.bg-danger-subtle.rounded-circle.d-flex.align-items-center.justify-content-center
+                  i.las.la-exclamation-triangle.fs-4.text-danger
+
+      // Biểu đồ Dòng tiền Input/Output & Phân bổ Tuổi nợ
+      .row.g-3.mb-3
+        .col-lg-8
+          .card.mb-0.h-100
+            .card-header.py-2
+              h5.card-title.mb-0
+                i.las.la-chart-bar.me-1.text-primary
+                | Dòng tiền Công nợ Đại lý: Ghi nợ mới (Output) vs Thu nợ thực tế (Input)
+            .card-body
+              div(style="height: 290px;")
+                canvas#debtCashflowChart
+        .col-lg-4
+          .card.mb-0.h-100
+            .card-header.py-2
+              h5.card-title.mb-0
+                i.las.la-clock.me-1.text-danger
+                | Phân bổ Tuổi nợ (Debt Aging)
+            .card-body
+              div(style="height: 290px;")
+                canvas#debtAgingChart
+
+      // Bảng quản lý công nợ gom nhóm theo Đại lý
+      .card
+        .card-header.d-flex.justify-content-between.align-items-center
+          h5.card-title.mb-0
+            i.las.la-users.me-1.text-primary
+            | Danh sách Công nợ & Hạn mức Tín dụng theo Đại lý (#{dealerRows.length})
+          a.btn.btn-sm.btn-success(href=`/${pathAdmin}/wholesale/orders/create`)
+            i.las.la-plus.me-1
+            | Lên đơn sỉ mới
+        .card-body.p-0
+          .table-responsive
+            table.table.table-hover.align-middle.mb-0
+              thead.table-light
+                tr
+                  th Đại lý / Liên hệ
+                  th Hạng & Điểm (totalPoint)
+                  th.text-end Hạn mức tín dụng
+                  th.text-end Dư nợ hiện tại
+                  th(style="min-width: 140px") Sử dụng hạn mức
+                  th.text-center Tình trạng hạn
+                  th.text-end Hành động
+              tbody
+                if dealerRows && dealerRows.length > 0
+                  each d in dealerRows
+                    tr
+                      td
+                        .fw-bold.text-dark #{d.storeName}
+                        .small.text-muted #{d.fullName} • #{d.phone}
+                        if d.creditStatus === "frozen"
+                          span.badge.bg-danger.mt-1
+                            i.las.la-lock.me-1
+                            | Đang khóa tín dụng
+                      td
+                        span.badge.bg-primary-subtle.text-primary.fw-semibold Hạng #{d.tierName}
+                        .small.text-muted.mt-1 #{d.totalPoint.toLocaleString("vi-VN")} điểm
+                        .small.text-muted Kỳ hạn: #{d.effectivePaymentTermDays} ngày
+                      td.text-end
+                        .fw-semibold #{d.effectiveCreditLimit.toLocaleString("vi-VN")} đ
+                        if d.hasOverride
+                          span.badge.bg-info-subtle.text-info.small Ngoại lệ
+                        else
+                          small.text-muted Tự động theo hạng
+                      td.text-end
+                        .fw-bold(class=(d.currentDebt > 0 ? "text-danger" : "text-success")) #{d.currentDebt.toLocaleString("vi-VN")} đ
+                        .small.text-muted #{d.unpaidOrderCount} đơn chưa tất toán
+                        .small.text-success Khả dụng: #{d.availableCredit.toLocaleString("vi-VN")} đ
+                      td
+                        .d-flex.justify-content-between.small.mb-1
+                          span #{d.utilizationPercent}%
+                          span.text-muted Thu trong kỳ: #{d.periodPaid.toLocaleString("vi-VN")}đ
+                        .progress(style="height: 7px;")
+                          .progress-bar(
+                            class=(d.utilizationPercent >= 85 ? "bg-danger" : d.utilizationPercent >= 60 ? "bg-warning" : "bg-success")
+                            style=`width: ${d.utilizationPercent}%`
+                          )
+                      td.text-center
+                        if d.overdueDebt > 0
+                          span.badge.bg-danger Quá hạn #{d.maxOverdueDays} ngày
+                          .small.text-danger.fw-semibold.mt-1 #{d.overdueDebt.toLocaleString("vi-VN")} đ
+                        else if d.currentDebt > 0
+                          span.badge.bg-warning-subtle.text-warning Trong hạn
+                        else
+                          span.badge.bg-success-subtle.text-success Không nợ
+                      td.text-end.text-nowrap
+                        button.btn.btn-sm.btn-outline-primary.me-1.btn-view-statement(
+                          type="button"
+                          data-user-id=d.userId
+                          title="Xem sổ công nợ chi tiết"
+                        )
+                          i.las.la-file-invoice
+                        if d.currentDebt > 0
+                          button.btn.btn-sm.btn-success.me-1.btn-quick-collect(
+                            type="button"
+                            data-user-id=d.userId
+                            data-store-name=d.storeName
+                            data-current-debt=d.currentDebt
+                            title="Thu nợ nhanh FIFO"
+                          )
+                            i.las.la-hand-holding-usd.me-1
+                            | Thu nợ
+                        button.btn.btn-sm.btn-outline-secondary.btn-credit-config(
+                          type="button"
+                          data-user-id=d.userId
+                          data-store-name=d.storeName
+                          data-tier-limit=d.tierCreditLimit
+                          data-override=(d.creditLimitOverride !== null ? d.creditLimitOverride : "")
+                          data-term=(d.customPaymentTermDays || "")
+                          data-status=d.creditStatus
+                          title="Cấp hạn mức ngoại lệ / Khóa tín dụng"
+                        )
+                          i.las.la-sliders-h
+                else
+                  tr
+                    td.text-center.text-muted.py-4(colspan="7") Chưa có đại lý nào khớp bộ lọc.
+
+  // Modal 1: Sổ công nợ chi tiết
+  #dealerStatementModal.modal.fade(tabindex="-1")
+    .modal-dialog.modal-xl.modal-dialog-scrollable
+      .modal-content
+        .modal-header
+          h5.modal-title
+            i.las.la-file-invoice-dollar.me-1.text-primary
+            | Sổ Công nợ Chi tiết: 
+            span#stmtDealerName ...
+          button.btn-close(type="button" data-bs-dismiss="modal")
+        .modal-body#stmtModalBody
+          .text-center.py-4 Đang tải dữ liệu...
+
+  // Modal 2: Thu nợ nhanh FIFO
+  #quickCollectModal.modal.fade(tabindex="-1")
+    .modal-dialog
+      .modal-content
+        .modal-header
+          h5.modal-title
+            i.las.la-hand-holding-usd.me-1.text-success
+            | Thu nợ nhanh (Phân bổ FIFO)
+          button.btn-close(type="button" data-bs-dismiss="modal")
+        .modal-body
+          input#qcUserId(type="hidden")
+          .alert.alert-light.border.mb-3
+            div Đại lý: <strong id="qcStoreName"></strong>
+            div Tổng dư nợ hiện tại: <strong class="text-danger" id="qcCurrentDebtText">0 đ</strong>
+          .mb-3
+            label.form-label.fw-semibold Số tiền thu đợt này (đ) *
+            .d-flex.gap-2.mb-2
+              button#btnQcHalf.btn.btn-sm.btn-outline-secondary(type="button") 50% nợ
+              button#btnQcAll.btn.btn-sm.btn-outline-primary(type="button") Thu hết 100%
+            input#qcAmount.form-control(type="number" min="1000" step="100000" required)
+            small.text-muted Hệ thống tự động trừ nợ từ đơn quá hạn / đơn cũ nhất trước (FIFO) và cộng điểm tích lũy theo số tiền thực thu.
+          .mb-3
+            label.form-label.fw-semibold Phương thức thu tiền
+            select#qcMethod.form-select
+              option(value="bank_transfer") Chuyển khoản ngân hàng
+              option(value="money") Tiền mặt tại quầy
+          .mb-0
+            label.form-label.fw-semibold Ghi chú giao dịch
+            input#qcNote.form-control(type="text" placeholder="VD: Đại lý chuyển khoản Vietcombank đợt 1...")
+        .modal-footer
+          button.btn.btn-secondary(type="button" data-bs-dismiss="modal") Đóng
+          button#btnConfirmQuickCollect.btn.btn-success(type="button") Xác nhận thu nợ
+
+  // Modal 3: Cấu hình hạn mức ngoại lệ & Khóa tín dụng
+  #creditConfigModal.modal.fade(tabindex="-1")
+    .modal-dialog
+      .modal-content
+        .modal-header
+          h5.modal-title
+            i.las.la-sliders-h.me-1.text-primary
+            | Cấu hình Tín dụng Đại lý
+          button.btn-close(type="button" data-bs-dismiss="modal")
+        .modal-body
+          input#ccUserId(type="hidden")
+          .mb-2
+            | Đại lý: 
+            strong#ccStoreName ...
+          .mb-3
+            label.form-label.fw-semibold Hạn mức ngoại lệ (đ)
+            input#ccLimitOverride.form-control(type="number" min="0" step="1000000" placeholder="Để trống = tính tự động theo hạng totalPoint")
+            small.text-muted Hạn mức tự động theo hạng hiện tại: <span id="ccTierLimitText"></span>
+          .mb-3
+            label.form-label.fw-semibold Kỳ hạn thanh toán riêng (ngày)
+            input#ccTermDays.form-control(type="number" min="1" max="365" placeholder="Để trống = dùng kỳ hạn theo hạng")
+          .mb-0
+            label.form-label.fw-semibold Trạng thái tín dụng
+            select#ccStatus.form-select
+              option(value="active") Hoạt động (Cho phép ghi nợ trên Web)
+              option(value="frozen") Tạm khóa tín dụng (Chặn ghi nợ mới)
+        .modal-footer
+          button.btn.btn-secondary(type="button" data-bs-dismiss="modal") Hủy
+          button#btnSaveCreditConfig.btn.btn-primary(type="button") Lưu cấu hình
+
+block script
+  script(src="https://cdn.jsdelivr.net/npm/chart.js")
+  script.
+    const debtNotyf = typeof notyf !== "undefined" ? notyf : new Notyf({ duration: 3000, position: { x: "right", y: "top" } });
+
+    const timelineLabels = !{chartData.timelineLabels};
+    const timelineDebtOut = !{chartData.timelineDebtOut};
+    const timelineCashIn = !{chartData.timelineCashIn};
+    const agingValues = !{chartData.agingValues};
+
+    const cfCtx = document.getElementById("debtCashflowChart");
+    if (cfCtx) {
+      new Chart(cfCtx, {
+        type: "bar",
+        data: {
+          labels: timelineLabels,
+          datasets: [
+            { label: "Công nợ phát sinh mới (Output)", data: timelineDebtOut, backgroundColor: "rgba(245, 158, 11, 0.78)", borderRadius: 4 },
+            { label: "Thu hồi công nợ thực tế (Input)", data: timelineCashIn, backgroundColor: "rgba(16, 185, 129, 0.85)", borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { callback: (v) => Number(v).toLocaleString("vi-VN") + "đ" }
+            }
+          }
+        }
+      });
+    }
+
+    const agCtx = document.getElementById("debtAgingChart");
+    if (agCtx) {
+      new Chart(agCtx, {
+        type: "doughnut",
+        data: {
+          labels: ["Trong hạn", "Quá hạn 1-15 ngày", "Quá hạn 16-30 ngày", "Quá hạn >30 ngày"],
+          datasets: [{
+            data: agingValues,
+            backgroundColor: ["#10b981", "#f59e0b", "#f97316", "#ef4444"]
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom" }
+          }
+        }
+      });
+    }
+
+    // 1. Xem sổ công nợ chi tiết
+    document.querySelectorAll(".btn-view-statement").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const userId = btn.dataset.userId;
+        const modal = new bootstrap.Modal(document.getElementById("dealerStatementModal"));
+        const body = document.getElementById("stmtModalBody");
+        body.innerHTML = '<div class="text-center py-4">Đang tải sổ công nợ...</div>';
+        modal.show();
+        try {
+          const res = await fetch(`/${pathAdmin}/wholesale/debt/dealer/${userId}`);
+          const data = await res.json();
+          if (data.code !== "success") {
+            body.innerHTML = `<div class="alert alert-danger">${data.message}</div>`;
+            return;
+          }
+          const p = data.profile;
+          document.getElementById("stmtDealerName").textContent = p.storeName || p.fullName;
+          const rowsHtml = (data.orders || []).map((o) => `
+            <tr>
+              <td><a href="/${pathAdmin}/order/edit/${o.id}" class="fw-bold text-primary">${o.code}</a></td>
+              <td>${o.createdAtFormat}</td>
+              <td>${o.dueDateFormat}${o.overdueDays > 0 ? ` <span class="badge bg-danger">Quá ${o.overdueDays} ngày</span>` : ""}</td>
+              <td class="text-end">${o.total.toLocaleString("vi-VN")} đ</td>
+              <td class="text-end text-success">${o.paidAmount.toLocaleString("vi-VN")} đ</td>
+              <td class="text-end fw-bold ${o.remainingDebt > 0 ? "text-danger" : "text-muted"}">${o.remainingDebt.toLocaleString("vi-VN")} đ</td>
+              <td>${o.paymentStatus}</td>
+            </tr>
+          `).join("");
+          body.innerHTML = `
+            <div class="row g-2 mb-3">
+              <div class="col-md-3"><div class="p-2 border rounded bg-light"><small class="text-muted">Hạng & Điểm</small><div class="fw-bold">${p.tierName} (${p.totalPoint.toLocaleString("vi-VN")} điểm)</div></div></div>
+              <div class="col-md-3"><div class="p-2 border rounded bg-light"><small class="text-muted">Hạn mức hiệu lực</small><div class="fw-bold">${p.effectiveCreditLimit.toLocaleString("vi-VN")} đ</div></div></div>
+              <div class="col-md-3"><div class="p-2 border rounded bg-light"><small class="text-muted">Dư nợ hiện tại</small><div class="fw-bold text-danger">${p.currentDebt.toLocaleString("vi-VN")} đ</div></div></div>
+              <div class="col-md-3"><div class="p-2 border rounded bg-light"><small class="text-muted">Khả dụng còn lại</small><div class="fw-bold text-success">${p.availableCredit.toLocaleString("vi-VN")} đ</div></div></div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Mã đơn</th><th>Ngày tạo</th><th>Hạn thanh toán</th><th class="text-end">Tổng tiền</th><th class="text-end">Đã thu</th><th class="text-end">Còn nợ</th><th>TT thanh toán</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml || '<tr><td colspan="7" class="text-center text-muted">Chưa có đơn hàng nào.</td></tr>'}</tbody>
+              </table>
+            </div>
+          `;
+        } catch (e) {
+          body.innerHTML = '<div class="alert alert-danger">Lỗi kết nối máy chủ!</div>';
+        }
+      });
+    });
+
+    // 2. Thu nợ nhanh FIFO
+    let currentQcDebt = 0;
+    document.querySelectorAll(".btn-quick-collect").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentQcDebt = Number(btn.dataset.currentDebt || 0);
+        document.getElementById("qcUserId").value = btn.dataset.userId;
+        document.getElementById("qcStoreName").textContent = btn.dataset.storeName;
+        document.getElementById("qcCurrentDebtText").textContent = currentQcDebt.toLocaleString("vi-VN") + " đ";
+        document.getElementById("qcAmount").value = currentQcDebt;
+        document.getElementById("qcNote").value = "";
+        new bootstrap.Modal(document.getElementById("quickCollectModal")).show();
+      });
+    });
+    document.getElementById("btnQcHalf")?.addEventListener("click", () => {
+      document.getElementById("qcAmount").value = Math.round(currentQcDebt / 2);
+    });
+    document.getElementById("btnQcAll")?.addEventListener("click", () => {
+      document.getElementById("qcAmount").value = currentQcDebt;
+    });
+    document.getElementById("btnConfirmQuickCollect")?.addEventListener("click", async () => {
+      const userId = document.getElementById("qcUserId").value;
+      const amount = Number(document.getElementById("qcAmount").value || 0);
+      const paymentMethod = document.getElementById("qcMethod").value;
+      const note = document.getElementById("qcNote").value;
+      if (amount <= 0) {
+        debtNotyf.error("Vui lòng nhập số tiền hợp lệ!");
+        return;
+      }
+      const res = await fetch(`/${pathAdmin}/wholesale/debt/collect/${userId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, paymentMethod, note })
+      });
+      const data = await res.json();
+      if (data.code === "success") {
+        debtNotyf.success(data.message);
+        setTimeout(() => location.reload(), 900);
+      } else {
+        debtNotyf.error(data.message || "Lỗi thu nợ!");
+      }
+    });
+
+    // 3. Cấu hình hạn mức ngoại lệ / Khóa tín dụng
+    document.querySelectorAll(".btn-credit-config").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("ccUserId").value = btn.dataset.userId;
+        document.getElementById("ccStoreName").textContent = btn.dataset.storeName;
+        document.getElementById("ccTierLimitText").textContent = Number(btn.dataset.tierLimit || 0).toLocaleString("vi-VN") + " đ";
+        document.getElementById("ccLimitOverride").value = btn.dataset.override || "";
+        document.getElementById("ccTermDays").value = btn.dataset.term || "";
+        document.getElementById("ccStatus").value = btn.dataset.status || "active";
+        new bootstrap.Modal(document.getElementById("creditConfigModal")).show();
+      });
+    });
+    document.getElementById("btnSaveCreditConfig")?.addEventListener("click", async () => {
+      const userId = document.getElementById("ccUserId").value;
+      const creditLimitOverride = document.getElementById("ccLimitOverride").value;
+      const paymentTermDays = document.getElementById("ccTermDays").value;
+      const creditStatus = document.getElementById("ccStatus").value;
+      const res = await fetch(`/${pathAdmin}/wholesale/debt/credit-config/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creditLimitOverride, paymentTermDays, creditStatus })
+      });
+      const data = await res.json();
+      if (data.code === "success") {
+        debtNotyf.success(data.message);
+        setTimeout(() => location.reload(), 800);
+      } else {
+        debtNotyf.error(data.message || "Không thể lưu cấu hình!");
+      }
+    });

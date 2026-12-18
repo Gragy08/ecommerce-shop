@@ -2768,6 +2768,7 @@ if(buttonOrder) {
 
           switch(dataPaymentMethod) {
             case "money":
+            case "debt":
               // Chuyển sang trang Đặt hàng thành công
               drawNotify(data.code, data.message);
               window.location.href = `/order/success?orderCode=${data.orderCode}&phone=${data.phone}`;

@@ -198,6 +198,10 @@ const schema = new mongoose.Schema(
       type: [paymentLogSchema],
       default: []
     },
+    dueDate: {
+      type: Date,
+      default: null // Hạn thanh toán đối với đơn ghi nhận công nợ
+    },
     paymentStatus: { // Trạng thái thanh toán
       type: String,
       enum: [

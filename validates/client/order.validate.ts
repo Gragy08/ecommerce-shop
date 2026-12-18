@@ -51,7 +51,7 @@ export const createPost = (req: Request, res: Response, next: NextFunction) => {
       }),
     coupon: Joi.string().allow(''),
     paymentMethod: Joi.string()
-      .valid("money", "vnpay", "zalopay")
+      .valid("money", "vnpay", "zalopay", "debt")
       .required()
       .messages({
         "any.only": "Phương thức thanh toán không hợp lệ!",

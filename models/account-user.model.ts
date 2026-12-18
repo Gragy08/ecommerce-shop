@@ -67,6 +67,19 @@ const schema = new mongoose.Schema(
       type: String,
       default: ""
     },
+    creditLimitOverride: {
+      type: Number,
+      default: null // null = tính tự động theo hạng totalPoint; >= 0 = hạn mức ngoại lệ do Admin cấp
+    },
+    creditStatus: {
+      type: String,
+      enum: ["active", "frozen"], // active = được phép ghi nợ, frozen = tạm khóa hạn mức công nợ
+      default: "active"
+    },
+    paymentTermDays: {
+      type: Number,
+      default: null // null = dùng kỳ hạn theo hạng; > 0 = kỳ hạn riêng (ngày)
+    },
     search: String,
     deleted: {
       type: Boolean,
