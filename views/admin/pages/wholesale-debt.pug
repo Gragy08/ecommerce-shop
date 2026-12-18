@@ -150,7 +150,7 @@ block main
                           data-user-id=d.userId
                           title="Xem sổ công nợ chi tiết"
                         )
-                          i.las.la-file-invoice.text-info.fs-20
+                          i.las.la-eye.text-purple.fs-20
                         if d.currentDebt > 0
                           a.me-2.btn-quick-collect(
                             href="javascript:;"
@@ -168,9 +168,9 @@ block main
                           data-override=(d.creditLimitOverride !== null ? d.creditLimitOverride : "")
                           data-term=(d.customPaymentTermDays || "")
                           data-status=d.creditStatus
-                          title="Cấu hình hạn mức / Khóa tín dụng"
+                          title="Chỉnh sửa hạn mức / Khóa tín dụng"
                         )
-                          i.las.la-sliders-h.text-secondary.fs-20
+                          i.las.la-pen.text-info.fs-20
                 else
                   tr
                     td.text-center.text-muted.py-4(colspan="7") Chưa có đại lý nào khớp bộ lọc.
