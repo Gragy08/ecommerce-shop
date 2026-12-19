@@ -37,6 +37,25 @@ block main
               strong #{keyword}
 
           if item
+            -
+              const statusViMap = {
+                available: { label: "Có sẵn trong kho", cls: "bg-success" },
+                sold: { label: "Đã bán", cls: "bg-dark" },
+                warranty: { label: "Đang bảo hành", cls: "bg-warning text-dark" },
+                returned: { label: "Hàng trả về", cls: "bg-info" },
+                damaged: { label: "Hư hỏng / Lỗi", cls: "bg-danger" },
+                liquidated: { label: "Đã thanh lý", cls: "bg-secondary" }
+              };
+              const warrantyStatusViMap = {
+                received: "Đã tiếp nhận",
+                inspecting: "Đang kiểm tra",
+                repairing: "Đang sửa chữa",
+                waiting_parts: "Chờ linh kiện",
+                completed: "Hoàn thành",
+                returned: "Đã trả khách",
+                replaced: "Đã đổi mới",
+                cancelled: "Đã hủy"
+              };
             // Hồ sơ thiết bị tìm thấy
             .row.g-3
               .col-md-6
@@ -58,7 +77,7 @@ block main
                         if item.variantId && item.variantId.sku
                           span.badge.bg-primary-subtle.text-primary.me-2 #{item.variantId.sku}
                         if item.variantId && item.variantId.attributeValue
-                          small.text-muted #{item.variantId.attributeValue.map(a => a.value).filter(Boolean).join(' - ')}
+                          small.text-muted #{item.variantId.attributeValue.map(a => a.label || a.value).filter(Boolean).join(' - ')}
                     table.table.table-sm.mb-0
                       tr
                         td.text-muted Mã IMEI:
@@ -67,18 +86,8 @@ block main
                       tr
                         td.text-muted Trạng thái hiện tại:
                         td
-                          if item.status === "available"
-                            span.badge.bg-success Có sẵn trong kho
-                          else if item.status === "sold"
-                            span.badge.bg-dark Đã bán
-                          else if item.status === "warranty"
-                            span.badge.bg-warning Đang bảo hành
-                          else if item.status === "damaged"
-                            span.badge.bg-danger Hỏng / Lỗi
-                          else if item.status === "liquidated"
-                            span.badge.bg-secondary Đã thanh lý
-                          else
-                            span.badge.bg-info #{item.status}
+                          - const curSt = statusViMap[item.status] || { label: item.status, cls: "bg-info" };
+                          span.badge(class=curSt.cls) #{curSt.label}
                       tr
                         td.text-muted Giá vốn nhập:
                         td.fw-bold.text-danger #{item.purchasePriceFormatted}
@@ -151,13 +160,15 @@ block main
                               th Người thực hiện
                           tbody
                             each log, index in item.statusLogs
+                              - const fromSt = log.fromStatus ? (statusViMap[log.fromStatus] || { label: log.fromStatus, cls: "bg-light text-dark" }) : null;
+                              - const toSt = statusViMap[log.toStatus] || { label: log.toStatus, cls: "bg-primary" };
                               tr
                                 td #{index + 1}
                                 td #{log.updatedAtFormat}
                                 td
-                                  span.badge.bg-light.text-dark #{log.fromStatus || 'Khởi tạo'}
+                                  span.badge.bg-light.text-dark #{fromSt ? fromSt.label : 'Khởi tạo'}
                                 td
-                                  span.badge.bg-primary #{log.toStatus}
+                                  span.badge(class=toSt.cls) #{toSt.label}
                                 td #{log.reason || '-'}
                                 td #{log.note || '-'}
                                 td #{log.updatedBy ? log.updatedBy.fullName : 'Hệ thống'}
@@ -196,7 +207,7 @@ block main
                                 td #{wt.issueDescription}
                                 td #{wt.resolutionNote || '-'}
                                 td.text-end #{wt.totalAmountFormatted}
-                                td #{wt.status}
+                                td #{warrantyStatusViMap[wt.status] || wt.status}
                                 td #{wt.createdAtFormat}
                     else
                       p.text-muted.mb-0 Thiết bị này chưa phát sinh phiếu bảo hành / sửa chữa nào.
