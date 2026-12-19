@@ -1022,9 +1022,18 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       })
         .select("identifier status")
         .lean();
+      const invStatusVi: Record<string, string> = {
+        available: "Có sẵn trong kho",
+        sold: "Đã bán",
+        warranty: "Đang bảo hành",
+        returned: "Hàng trả về",
+        damaged: "Hư hỏng / Lỗi",
+        liquidated: "Đã thanh lý"
+      };
       for (const doc of existingDocs) {
         existingSet.add(String(doc.identifier));
-        warnings.push(`Mã IMEI "${doc.identifier}" đã tồn tại trong kho (trạng thái: ${doc.status}) — vui lòng xóa trước khi tạo phiếu!`);
+        const stLabel = invStatusVi[String(doc.status)] || String(doc.status);
+        warnings.push(`Mã IMEI "${doc.identifier}" đã tồn tại trong kho (trạng thái: ${stLabel}) — vui lòng xóa trước khi tạo phiếu!`);
       }
     }
 

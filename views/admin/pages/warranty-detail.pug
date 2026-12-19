@@ -230,14 +230,27 @@ block main
                       th Kết quả xử lý
                       th Trạng thái
                   tbody
+                    -
+                      const oldTicketStatusMap = {
+                        received: { label: "Mới tiếp nhận", cls: "bg-secondary" },
+                        inspecting: { label: "Đang kiểm tra / sửa chữa", cls: "bg-info text-dark" },
+                        repairing: { label: "Đang sửa chữa", cls: "bg-info text-dark" },
+                        waiting_parts: { label: "Chờ linh kiện", cls: "bg-warning text-dark" },
+                        completed: { label: "Đã xong - Chờ trả khách", cls: "bg-primary" },
+                        returned: { label: "Đã trả khách", cls: "bg-success" },
+                        replaced: { label: "Đã đổi mới", cls: "bg-success" },
+                        cancelled: { label: "Đã hủy", cls: "bg-danger" }
+                      };
                     each oldT in otherTicketsSameDevice
+                      - const otSt = oldTicketStatusMap[oldT.status] || { label: oldT.status, cls: "bg-secondary" };
                       tr
                         td
                           a.fw-bold(href=`/${pathAdmin}/warranty/detail/${oldT._id}`) #{oldT.ticketCode}
                         td #{moment(oldT.createdAt).format("DD/MM/YYYY")}
                         td #{oldT.issueDescription}
                         td #{oldT.resolutionNote || '-'}
-                        td #{oldT.status}
+                        td
+                          span.badge(class=otSt.cls) #{otSt.label}
 
       // Cột phải: Cập nhật tiến độ xử lý nhanh
       .col-lg-4

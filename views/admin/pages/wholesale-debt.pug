@@ -318,6 +318,15 @@ block script
           }
           const p = data.profile;
           document.getElementById("stmtDealerName").textContent = p.storeName || p.fullName;
+          const paymentStatusBadge = (st) => {
+            const map = {
+              paid: '<span class="badge bg-success">Đã thanh toán</span>',
+              partially_paid: '<span class="badge bg-warning text-dark">Thanh toán 1 phần</span>',
+              unpaid: '<span class="badge bg-danger">Chưa thanh toán</span>',
+              refunded: '<span class="badge bg-secondary">Đã hoàn tiền</span>'
+            };
+            return map[st] || st;
+          };
           const rowsHtml = (data.orders || []).map((o) => `
             <tr>
               <td><a href="/${pathAdmin}/order/edit/${o.id}" class="fw-bold text-primary">${o.code}</a></td>
@@ -326,7 +335,7 @@ block script
               <td class="text-end">${o.total.toLocaleString("vi-VN")} đ</td>
               <td class="text-end text-success">${o.paidAmount.toLocaleString("vi-VN")} đ</td>
               <td class="text-end fw-bold ${o.remainingDebt > 0 ? "text-danger" : "text-muted"}">${o.remainingDebt.toLocaleString("vi-VN")} đ</td>
-              <td>${o.paymentStatus}</td>
+              <td>${paymentStatusBadge(o.paymentStatus)}</td>
             </tr>
           `).join("");
           body.innerHTML = `

@@ -274,12 +274,16 @@ block main
                                   span.badge.bg-secondary Mới tiếp nhận
                                 when "inspecting"
                                   span.badge.bg-info.text-dark Đang kiểm tra
+                                when "repairing"
+                                  span.badge.bg-info.text-dark Đang sửa chữa
                                 when "waiting_parts"
                                   span.badge.bg-warning.text-dark Chờ linh kiện
                                 when "completed"
                                   span.badge.bg-primary Đã xong
                                 when "returned"
                                   span.badge.bg-success Đã trả máy
+                                when "replaced"
+                                  span.badge.bg-success Đã đổi mới
                                 when "cancelled"
                                   span.badge.bg-danger Đã hủy
                                 default
@@ -331,7 +335,26 @@ block main
                           td.fw-bold #{tk.ticketCode}
                           td #{tk.productName}
                           td #{moment(tk.createdAt).format("DD/MM/YYYY")}
-                          td #{tk.status}
+                          td
+                            case tk.status
+                              when "received"
+                                span.badge.bg-secondary Mới tiếp nhận
+                              when "inspecting"
+                                span.badge.bg-info.text-dark Đang kiểm tra
+                              when "repairing"
+                                span.badge.bg-info.text-dark Đang sửa chữa
+                              when "waiting_parts"
+                                span.badge.bg-warning.text-dark Chờ linh kiện
+                              when "completed"
+                                span.badge.bg-primary Đã xong
+                              when "returned"
+                                span.badge.bg-success Đã trả máy
+                              when "replaced"
+                                span.badge.bg-success Đã đổi mới
+                              when "cancelled"
+                                span.badge.bg-danger Đã hủy
+                              default
+                                span.badge.bg-secondary #{tk.status}
                           td.text-center
                             a.btn.btn-sm.btn-outline-primary.py-0.px-2(href=`/tra-cuu-bao-hanh?keyword=${tk.ticketCode}`) Xem
 
