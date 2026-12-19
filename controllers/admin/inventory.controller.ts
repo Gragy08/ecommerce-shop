@@ -14,6 +14,7 @@ import moment from "moment";
 import slugify from "slugify";
 import Papa from "papaparse";
 import { Parser } from "json2csv";
+import { isXlsxBuffer, parseXlsxRows } from "../../helpers/xlsx.helper";
 
 interface ReceiptLineInput {
   variantId: string;
@@ -469,23 +470,43 @@ export const downloadReceiptCsvTemplate = async (_req: Request, res: Response): 
   }
 };
 
-// [POST] /admin/inventory/receipt/parse-csv — Đọc & đối chiếu file CSV nhập kho hàng loạt
+// [POST] /admin/inventory/receipt/parse-csv — Đọc & đối chiếu file Excel (.xlsx) / CSV nhập kho hàng loạt
 export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<void> => {
   try {
     const file = (req as any).file;
     if (!file || !file.buffer) {
-      res.status(400).json({ code: "error", message: "Vui lòng chọn tệp CSV cần nhập!" });
+      res.status(400).json({ code: "error", message: "Vui lòng chọn tệp Excel (.xlsx) hoặc CSV cần nhập!" });
       return;
     }
 
-    const csvText = file.buffer.toString("utf8").replace(/^\uFEFF/, "");
-    const parsed = Papa.parse<Record<string, any>>(csvText, {
-      header: true,
-      skipEmptyLines: true
-    });
+    const originalName = String(file.originalname || "").toLowerCase();
+    let parsedRows: Record<string, any>[] = [];
 
-    if (!parsed.data || parsed.data.length === 0) {
-      res.status(400).json({ code: "error", message: "Tệp CSV trống hoặc không đúng định dạng có dòng tiêu đề!" });
+    if (isXlsxBuffer(file.buffer) || originalName.endsWith(".xlsx")) {
+      try {
+        parsedRows = parseXlsxRows(file.buffer);
+      } catch (xlsxErr) {
+        console.error("Parse XLSX error:", xlsxErr);
+        res.status(400).json({ code: "error", message: "Không thể đọc tệp Excel (.xlsx). Vui lòng kiểm tra lại định dạng file!" });
+        return;
+      }
+    } else if (originalName.endsWith(".xls")) {
+      res.status(400).json({
+        code: "error",
+        message: "Định dạng Excel cũ (.xls) chưa được hỗ trợ. Vui lòng lưu lại thành .xlsx hoặc .csv rồi tải lên!"
+      });
+      return;
+    } else {
+      const csvText = file.buffer.toString("utf8").replace(/^\uFEFF/, "");
+      const parsed = Papa.parse<Record<string, any>>(csvText, {
+        header: true,
+        skipEmptyLines: true
+      });
+      parsedRows = parsed.data || [];
+    }
+
+    if (!parsedRows || parsedRows.length === 0) {
+      res.status(400).json({ code: "error", message: "Tệp trống hoặc không có dòng dữ liệu hợp lệ!" });
       return;
     }
 
@@ -520,15 +541,34 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
     const pickField = (row: Record<string, any>, aliases: string[]): string => {
       for (const key of Object.keys(row)) {
         const norm = normalizeKey(key);
+        if (!norm) continue;
         if (aliases.some((al) => norm === al || norm.includes(al))) {
           const val = row[key];
           if (val !== undefined && val !== null && String(val).trim() !== "") {
-            return String(val).trim();
+            return String(val).replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
           }
         }
       }
       return "";
     };
+
+    const buildSmartAutoSku = (name: string): string => {
+      const cleaned = String(name || "")
+        .replace(/đtdđ|dtdđ|điện thoại di động|màu/gi, " ")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .replace(/\s+/g, " ")
+        .trim();
+      const slug = slugify(cleaned || name, { replacement: "-", lower: false, strict: true }).toUpperCase();
+      return (slug || `SP-${Date.now()}`).slice(0, 48).replace(/-+$/, "");
+    };
+
+    // Tìm nhanh danh sách nhà cung cấp để gợi ý tự chọn nếu file CSV có cột Nhà phân phối
+    const allSuppliers: any[] = await Supplier.find({ deleted: false, status: "active" })
+      .select("_id name")
+      .lean();
+    let matchedSupplierId = "";
+    let detectedSupplierName = "";
 
     const autoCreateDraft =
       req.body?.autoCreateDraft === "true" ||
@@ -548,14 +588,24 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
     const createdDrafts: { productId: string; name: string; sku: string; inventoryType: string }[] = [];
     const seenImeisInFile = new Set<string>();
 
-    for (let idx = 0; idx < parsed.data.length; idx++) {
-      const row = parsed.data[idx];
+    for (let idx = 0; idx < parsedRows.length; idx++) {
+      const row = parsedRows[idx];
       const rowNum = idx + 2;
       const rawSku = pickField(row, ["masku", "sku", "mavariant", "mabienthe"]);
-      const rawName = pickField(row, ["sanpham", "tensanpham", "product", "name"]);
-      const rawImeis = pickField(row, ["danhsachimei", "imei", "serial", "identifiers"]);
+      const rawName = pickField(row, ["model", "tenmodel", "sanpham", "tensanpham", "mathang", "tenhanghoa", "product", "name"]);
+      const rawImeis = pickField(row, ["danhsachimei", "soimei", "imei", "serial", "identifiers"]);
       const rawQty = pickField(row, ["soluong", "quantity", "qty", "sl"]);
       const rawPrice = pickField(row, ["gianhap", "dongia", "purchaseprice", "price"]);
+      const rawSupplier = pickField(row, ["nhaphanphoi", "nhacungcap", "supplier", "ncc"]);
+
+      if (rawSupplier && !detectedSupplierName) {
+        detectedSupplierName = rawSupplier;
+        const normSup = normalizeKey(rawSupplier);
+        const foundSup = allSuppliers.find(
+          (s) => normalizeKey(s.name).includes(normSup) || normSup.includes(normalizeKey(s.name))
+        );
+        if (foundSup) matchedSupplierId = String(foundSup._id);
+      }
 
       if (!rawSku && !rawName && !rawImeis) continue;
 
@@ -571,7 +621,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
 
       const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
 
-      // Hướng B: Tự động tạo sản phẩm nháp (status: "inactive") + ProductVariant cho SKU chưa có
+      // Hướng B: Tự động tạo sản phẩm nháp (status: "inactive") + ProductVariant cho SKU/Model chưa có
       if (!matchedVariant && autoCreateDraft && (cleanSku || rawName)) {
         const draftName = (rawName || cleanSku).replace(/\s*x\d+\s*$/i, "").trim();
         const inferredType: "imei" | "quantity" = rawImeis.trim() ? "imei" : "quantity";
@@ -580,7 +630,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
         const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
         const searchStr = slugify(draftName, { replacement: " ", lower: true });
 
-        let finalSku = cleanSku || `${slugify(draftName, { replacement: "-", lower: false, strict: true }).toUpperCase().slice(0, 18)}-${Date.now().toString().slice(-4)}`;
+        let finalSku = cleanSku || buildSmartAutoSku(draftName);
         if (await ProductVariant.exists({ sku: finalSku })) {
           finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
         }
@@ -661,7 +711,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
         }
         for (const imei of imeiList) {
           if (seenImeisInFile.has(imei)) {
-            warnings.push(`Dòng ${rowNum}: Trùng mã IMEI "${imei}" ngay trong file CSV (đã tự bỏ qua bản trùng).`);
+            warnings.push(`Dòng ${rowNum}: Trùng mã IMEI "${imei}" ngay trong file (đã tự bỏ qua bản trùng).`);
             continue;
           }
           seenImeisInFile.add(imei);
@@ -719,7 +769,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
     if (lines.length === 0) {
       res.status(400).json({
         code: "error",
-        message: warnings[0] || "Không đọc được dòng sản phẩm hợp lệ nào từ file CSV!",
+        message: warnings[0] || "Không đọc được dòng sản phẩm hợp lệ nào từ file!",
         warnings
       });
       return;
@@ -730,15 +780,17 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
 
     res.json({
       code: "success",
-      message: `Đã nạp ${lines.length} biến thể (${totalQtyCount} sản phẩm${totalImeiCount > 0 ? `, ${totalImeiCount} IMEI` : ""}) từ file CSV!`,
+      message: `Đã nạp ${lines.length} biến thể (${totalQtyCount} sản phẩm${totalImeiCount > 0 ? `, ${totalImeiCount} IMEI` : ""}) từ file!`,
       lines,
       warnings,
       createdDrafts,
+      matchedSupplierId,
+      detectedSupplierName,
       existingImeis: Array.from(existingSet)
     });
   } catch (error) {
-    console.error("Parse receipt CSV error:", error);
-    res.status(500).json({ code: "error", message: "Lỗi hệ thống khi đọc tệp CSV nhập kho!" });
+    console.error("Parse receipt file error:", error);
+    res.status(500).json({ code: "error", message: "Lỗi hệ thống khi đọc tệp nhập kho!" });
   }
 };
 

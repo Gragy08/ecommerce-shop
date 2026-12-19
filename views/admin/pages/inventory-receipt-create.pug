@@ -51,15 +51,15 @@ block main
                   .d-flex.flex-wrap.align-items-center.gap-2
                     .form-check.form-switch.mb-0.me-1
                       input#autoCreateDraftSku.form-check-input(type="checkbox" checked)
-                      label.form-check-label.small(for="autoCreateDraftSku" title="Tự động tạo sản phẩm ở trạng thái Tạm ẩn (chưa hiện trên Web) nếu SKU trong CSV chưa tồn tại")
+                      label.form-check-label.small(for="autoCreateDraftSku" title="Tự động tạo sản phẩm ở trạng thái Tạm ẩn (chưa hiện trên Web) nếu SKU/Model trong file chưa tồn tại")
                         | Tự tạo SP nháp cho SKU mới
                     a.btn.btn-sm.btn-outline-secondary(href=`/${pathAdmin}/inventory/receipt/csv-template`)
                       i.fa-solid.fa-download.me-1
-                      | Tải CSV mẫu
+                      | Tải file mẫu
                     button#btnImportReceiptCsv.btn.btn-sm.btn-outline-success(type="button")
-                      i.fa-solid.fa-file-csv.me-1
-                      | Nhập từ CSV
-                    input#receiptCsvInput(type="file" accept=".csv,text/csv" style="display: none;")
+                      i.fa-solid.fa-file-excel.me-1
+                      | Nhập Excel / CSV
+                    input#receiptCsvInput(type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display: none;")
                     button#btnAddReceiptLine.btn.btn-sm.btn-outline-primary(type="button")
                       i.fa-solid.fa-plus.me-1
                       | Thêm dòng sản phẩm

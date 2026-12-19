@@ -319,7 +319,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (btnImportCsv) {
       btnImportCsv.disabled = true;
-      btnImportCsv.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang đọc CSV...';
+      btnImportCsv.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang đọc file...';
     }
 
     try {
@@ -330,6 +330,12 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
 
       if (data.code === "success" && Array.isArray(data.lines) && data.lines.length > 0) {
+        if (data.matchedSupplierId) {
+          const supSelect = document.querySelector("#supplierId");
+          if (supSelect && !supSelect.value) {
+            supSelect.value = data.matchedSupplierId;
+          }
+        }
         tableReceiptLines.innerHTML = "";
         for (const lineData of data.lines) {
           const row = createEmptyReceiptRow();
@@ -379,9 +385,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 </ul>
               </div>`
             : "";
+          const supplierNoteHtml = data.detectedSupplierName
+            ? data.matchedSupplierId
+              ? `<div class="mt-1 text-success">Đã tự động chọn nhà cung cấp khớp theo file: <strong>${data.detectedSupplierName}</strong></div>`
+              : `<div class="mt-1 text-muted">Nhà phân phối trong file: <strong>${data.detectedSupplierName}</strong> — vui lòng chọn hoặc tạo nhà cung cấp tương ứng.</div>`
+            : "";
           csvImportFeedback.className = `alert py-2 px-3 mb-2 small ${hasWarn ? "alert-warning" : "alert-success"}`;
           csvImportFeedback.innerHTML = `
             <div class="fw-semibold">${data.message}</div>
+            ${supplierNoteHtml}
             ${hasWarn ? `<ul class="mb-0 mt-1 ps-3">${data.warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
             ${draftHtml}
           `;
@@ -391,18 +403,18 @@ document.addEventListener("DOMContentLoaded", () => {
         if (csvImportFeedback) {
           csvImportFeedback.className = "alert alert-danger py-2 px-3 mb-2 small";
           csvImportFeedback.innerHTML = `
-            <div class="fw-semibold">${data.message || "Không thể đọc file CSV!"}</div>
+            <div class="fw-semibold">${data.message || "Không thể đọc file nhập kho!"}</div>
             ${Array.isArray(data.warnings) && data.warnings.length ? `<ul class="mb-0 mt-1 ps-3">${data.warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
           `;
         }
-        if (typeof notyf !== "undefined") notyf.error(data.message || "Không thể đọc file CSV!");
+        if (typeof notyf !== "undefined") notyf.error(data.message || "Không thể đọc file nhập kho!");
       }
     } catch (_err) {
-      if (typeof notyf !== "undefined") notyf.error("Lỗi kết nối khi tải lên tệp CSV!");
+      if (typeof notyf !== "undefined") notyf.error("Lỗi kết nối khi tải lên tệp nhập kho!");
     } finally {
       if (btnImportCsv) {
         btnImportCsv.disabled = false;
-        btnImportCsv.innerHTML = '<i class="fa-solid fa-file-csv me-1"></i>Nhập từ CSV';
+        btnImportCsv.innerHTML = '<i class="fa-solid fa-file-excel me-1"></i>Nhập Excel / CSV';
       }
     }
   });
