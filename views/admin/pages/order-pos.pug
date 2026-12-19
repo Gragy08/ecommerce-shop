@@ -5,16 +5,30 @@ block main
     .col-12
       .card.mb-3
         .card-header.py-2
-          .row.align-items-center
-            .col
+          .row.align-items-center.g-2
+            .col.d-flex.align-items-center.flex-wrap.gap-3
               h4.card-title.mb-0 #{pageTitle}
+              if (permissions.includes("wholesale-order-create"))
+                .d-inline-flex.align-items-center.gap-2.px-3.py-1.rounded-pill.border.bg-light
+                  span.small.fw-bold.text-primary(style="cursor: pointer;" onclick=`window.location.href='/${pathAdmin}/order/pos'`) Bán lẻ
+                  .form-check.form-switch.mb-0
+                    input#togglePosChannel.form-check-input(
+                      type="checkbox"
+                      role="switch"
+                      style="cursor: pointer;"
+                      title="Chuyển sang chế độ Bán sỉ đại lý"
+                      onchange=`if (this.checked) window.location.href='/${pathAdmin}/wholesale/orders/create';`
+                    )
+                  span.small.fw-semibold.text-muted(style="cursor: pointer;" onclick=`window.location.href='/${pathAdmin}/wholesale/orders/create'`) Bán sỉ
             .col-auto.d-flex.gap-2
-              a.btn.btn-outline-secondary.btn-sm(href=`/${pathAdmin}/order/list`)
-                i.fa-solid.fa-list.me-1
-                | Danh sách đơn hàng
-              a.btn.btn-outline-primary.btn-sm(href=`/${pathAdmin}/inventory/list`)
-                i.fa-solid.fa-warehouse.me-1
-                | Tồn kho
+              if (permissions.includes("order-list"))
+                a.btn.btn-outline-secondary.btn-sm(href=`/${pathAdmin}/order/list`)
+                  i.fa-solid.fa-list.me-1
+                  | Danh sách đơn hàng
+              if (permissions.includes("inventory-list"))
+                a.btn.btn-outline-primary.btn-sm(href=`/${pathAdmin}/inventory/list`)
+                  i.fa-solid.fa-warehouse.me-1
+                  | Tồn kho
 
   .row.g-3
     // Cột trái: Tìm kiếm / Quét IMEI & Giỏ hàng

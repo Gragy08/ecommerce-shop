@@ -5,7 +5,7 @@ import { checkPermission } from "../../middlewares/admin/authenticate.middleware
 
 const router = Router();
 
-router.get("/list", wholesaleController.dealerList);
+router.get("/list", checkPermission("wholesale-registration-list"), wholesaleController.dealerList);
 
 // Quản lý công nợ đại lý tập trung & dòng tiền (BR-11)
 router.get("/debt", checkPermission("wholesale-debt-manage"), debtController.debtDashboard);
@@ -14,28 +14,28 @@ router.post("/debt/collect/:userId", checkPermission("wholesale-debt-manage"), d
 router.patch("/debt/credit-config/:userId", checkPermission("wholesale-debt-manage"), debtController.updateDealerCreditConfigPatch);
 
 // Lên đơn hàng sỉ (Đại lý)
-router.get("/orders/create", wholesaleController.wholesaleOrderCreate);
-router.post("/orders/create", wholesaleController.wholesaleOrderCreatePost);
-router.get("/api/dealers", wholesaleController.searchApprovedDealers);
-router.get("/api/search-products", wholesaleController.searchWholesaleProducts);
-router.get("/api/available-imeis/:variantId", wholesaleController.availableWholesaleImeis);
+router.get("/orders/create", checkPermission("wholesale-order-create"), wholesaleController.wholesaleOrderCreate);
+router.post("/orders/create", checkPermission("wholesale-order-create"), wholesaleController.wholesaleOrderCreatePost);
+router.get("/api/dealers", checkPermission("wholesale-order-create"), wholesaleController.searchApprovedDealers);
+router.get("/api/search-products", checkPermission("wholesale-order-create"), wholesaleController.searchWholesaleProducts);
+router.get("/api/available-imeis/:variantId", checkPermission("wholesale-order-create"), wholesaleController.availableWholesaleImeis);
 
-router.get("/registrations", wholesaleController.registrationList);
+router.get("/registrations", checkPermission("wholesale-registration-list"), wholesaleController.registrationList);
 
-router.get("/registrations/create", wholesaleController.registrationCreate);
+router.get("/registrations/create", checkPermission("wholesale-approval"), wholesaleController.registrationCreate);
 
-router.post("/registrations/create", wholesaleController.registrationCreatePost);
+router.post("/registrations/create", checkPermission("wholesale-approval"), wholesaleController.registrationCreatePost);
 
-router.patch("/registrations/approve/:id", wholesaleController.approveRegistrationPatch);
+router.patch("/registrations/approve/:id", checkPermission("wholesale-approval"), wholesaleController.approveRegistrationPatch);
 
-router.patch("/registrations/reject/:id", wholesaleController.rejectRegistrationPatch);
+router.patch("/registrations/reject/:id", checkPermission("wholesale-approval"), wholesaleController.rejectRegistrationPatch);
 
-router.patch("/registrations/delete/:id", wholesaleController.deleteRegistrationPatch);
+router.patch("/registrations/delete/:id", checkPermission("wholesale-approval"), wholesaleController.deleteRegistrationPatch);
 
-router.patch("/revoke/:id", wholesaleController.revokeDealerPatch);
+router.patch("/revoke/:id", checkPermission("wholesale-approval"), wholesaleController.revokeDealerPatch);
 
-router.get("/settings", wholesaleController.settings);
+router.get("/settings", checkPermission("wholesale-setting"), wholesaleController.settings);
 
-router.patch("/settings", wholesaleController.settingsPatch);
+router.patch("/settings", checkPermission("wholesale-setting"), wholesaleController.settingsPatch);
 
 export default router;

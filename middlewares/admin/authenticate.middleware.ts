@@ -104,10 +104,24 @@ export const checkPermission = (permission: string) => {
     if(res.locals.permissions.includes(permission)) {
       next();
     } else {
-      res.json({
+      res.status(403).json({
         code: "error",
         message: "Không đủ quyền!"
       });
     }
   }
+}
+
+export const checkAnyPermission = (requiredPermissions: string[]) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const userPerms: string[] = Array.isArray(res.locals.permissions) ? res.locals.permissions : [];
+    if (requiredPermissions.some((p) => userPerms.includes(p))) {
+      next();
+    } else {
+      res.status(403).json({
+        code: "error",
+        message: "Không đủ quyền!"
+      });
+    }
+  };
 }
