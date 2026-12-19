@@ -333,7 +333,7 @@ export const syncStockToProduct = async (productId: string): Promise<number> => 
   }
 
   const [product, variants] = await Promise.all([
-    Product.findById(productId).select("variants stock").lean(),
+    Product.findById(productId).select("variants stock purchasePrice").lean(),
     ProductVariant.find({
       productId: productId,
       status: "active"
@@ -345,14 +345,28 @@ export const syncStockToProduct = async (productId: string): Promise<number> => 
   if (product) {
     const stockBySku = new Map<string, number>();
     const stockById = new Map<string, number>();
+    const costById = new Map<string, number>();
+    const costBySku = new Map<string, number>();
+    let firstPositiveCost = 0;
+
     for (const v of variants) {
       if (v.sku) stockBySku.set(String(v.sku), Number(v.stock) || 0);
       stockById.set(String(v._id), Number(v.stock) || 0);
+      const vp = Number(v.purchasePrice) || 0;
+      if (vp > 0) {
+        costById.set(String(v._id), vp);
+        if (v.sku) costBySku.set(String(v.sku), vp);
+        if (!firstPositiveCost) firstPositiveCost = vp;
+      }
     }
 
     const updatePayload: any = {
       stock: totalStock
     };
+
+    if (!(Number((product as any).purchasePrice) > 0) && firstPositiveCost > 0) {
+      updatePayload.purchasePrice = firstPositiveCost;
+    }
 
     if (Array.isArray(product.variants) && product.variants.length > 0) {
       updatePayload.variants = product.variants.map((pv: any) => {
@@ -361,6 +375,11 @@ export const syncStockToProduct = async (productId: string): Promise<number> => 
           plain.stock = stockById.get(String(plain.variantId));
         } else if (plain.sku && stockBySku.has(String(plain.sku))) {
           plain.stock = stockBySku.get(String(plain.sku));
+        }
+        if (plain.variantId && costById.has(String(plain.variantId))) {
+          plain.purchasePrice = costById.get(String(plain.variantId));
+        } else if (plain.sku && costBySku.has(String(plain.sku))) {
+          plain.purchasePrice = costBySku.get(String(plain.sku));
         }
         return plain;
       });

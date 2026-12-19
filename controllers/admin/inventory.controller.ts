@@ -71,10 +71,55 @@ export const list = async (req: Request, res: Response): Promise<void> => {
   try {
     const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim() : "";
     const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
+    const parentCategory = typeof req.query.parentCategory === "string" ? req.query.parentCategory.trim() : "";
 
-    const find: any = { deleted: false };
+    // Lấy toàn bộ danh mục để xây dựng bộ lọc danh mục cha (gom cả các danh mục con bên trong)
+    const allCategories: any[] = await CategoryProduct.find({ deleted: false })
+      .select("_id name parent")
+      .sort({ name: 1 })
+      .lean();
+    const parentCategories = allCategories.filter((c) => !c.parent || String(c.parent).trim() === "");
+
+    const andConditions: any[] = [{ deleted: false }];
     if (["available", "sold", "warranty", "returned", "damaged", "liquidated"].includes(status)) {
-      find.status = status;
+      andConditions.push({ status });
+    }
+
+    if (parentCategory) {
+      if (parentCategory === "uncategorized") {
+        const uncategorizedProducts = await Product.find({
+          deleted: false,
+          $or: [{ category: { $exists: false } }, { category: { $size: 0 } }]
+        })
+          .select("_id")
+          .lean();
+        andConditions.push({ productId: { $in: uncategorizedProducts.map((p) => p._id) } });
+      } else {
+        const collectDescendantIds = (rootId: string): string[] => {
+          const collected = new Set<string>([rootId]);
+          const queue = [rootId];
+          while (queue.length > 0) {
+            const curr = queue.shift()!;
+            for (const cat of allCategories) {
+              const cid = String(cat._id);
+              if (String(cat.parent || "") === curr && !collected.has(cid)) {
+                collected.add(cid);
+                queue.push(cid);
+              }
+            }
+          }
+          return Array.from(collected);
+        };
+
+        const targetCategoryIds = collectDescendantIds(parentCategory);
+        const matchedCatProducts = await Product.find({
+          deleted: false,
+          category: { $in: targetCategoryIds }
+        })
+          .select("_id")
+          .lean();
+        andConditions.push({ productId: { $in: matchedCatProducts.map((p) => p._id) } });
+      }
     }
 
     if (keyword) {
@@ -83,12 +128,16 @@ export const list = async (req: Request, res: Response): Promise<void> => {
         Product.find({ name: regex, deleted: false }).select("_id").lean(),
         ProductVariant.find({ sku: regex }).select("_id").lean()
       ]);
-      find.$or = [
-        { identifier: regex },
-        { productId: { $in: matchedProducts.map((p) => p._id) } },
-        { variantId: { $in: matchedVariants.map((v) => v._id) } }
-      ];
+      andConditions.push({
+        $or: [
+          { identifier: regex },
+          { productId: { $in: matchedProducts.map((p) => p._id) } },
+          { variantId: { $in: matchedVariants.map((v) => v._id) } }
+        ]
+      });
     }
+
+    const find: any = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
     // Lấy tất cả inventory-items thỏa mãn điều kiện
     const inventoryItems = await InventoryItem.find(find)
@@ -137,7 +186,7 @@ export const list = async (req: Request, res: Response): Promise<void> => {
 
       if (!skuMap.has(variantIdStr)) {
         const attributeLabel = Array.isArray(v.attributeValue)
-          ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" - ")
+          ? v.attributeValue.map((a: any) => a.label || a.value || "").filter(Boolean).join(" - ")
           : "";
 
         skuMap.set(variantIdStr, {
@@ -223,6 +272,8 @@ export const list = async (req: Request, res: Response): Promise<void> => {
       stats: { totalSKUs, totalStock, totalAvailable },
       keyword,
       status,
+      parentCategory,
+      parentCategories,
       pagination
     });
   } catch (error) {
@@ -1271,10 +1322,12 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
       }))
     );
 
-    // Đồng bộ tồn kho sang ProductVariant và Product
+    // Đồng bộ tồn kho & giá vốn sang ProductVariant và Product
+    const updatedProductCostIds = new Set<string>();
     for (const line of lines) {
       const variant: any = variantMap.get(line.variantId);
       const isImei = variant.productId?.inventoryType === "imei";
+      const linePurchasePrice = Number(line.purchasePrice) || 0;
 
       if (isImei) {
         const availableStock = await InventoryItem.countDocuments({
@@ -1282,13 +1335,23 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
           status: "available",
           deleted: false
         });
-        await ProductVariant.updateOne({ _id: variant._id }, { stock: availableStock });
+        const setPayload: any = { stock: availableStock };
+        if (linePurchasePrice > 0) setPayload.purchasePrice = linePurchasePrice;
+        await ProductVariant.updateOne({ _id: variant._id }, { $set: setPayload });
       } else {
         const qty = Number(line.quantity) || 1;
-        await ProductVariant.updateOne({ _id: variant._id }, { $inc: { stock: qty } });
+        const updateOps: any = { $inc: { stock: qty } };
+        if (linePurchasePrice > 0) updateOps.$set = { purchasePrice: linePurchasePrice };
+        await ProductVariant.updateOne({ _id: variant._id }, updateOps);
       }
 
-      await syncStockToProduct(String(variant.productId._id));
+      const prodIdStr = String(variant.productId._id);
+      if (linePurchasePrice > 0 && !updatedProductCostIds.has(prodIdStr)) {
+        updatedProductCostIds.add(prodIdStr);
+        await Product.updateOne({ _id: variant.productId._id }, { $set: { purchasePrice: linePurchasePrice } });
+      }
+
+      await syncStockToProduct(prodIdStr);
     }
 
     logAdminAction(req, `Đã tạo phiếu nhập kho: ${receiptCode} (Tổng tiền: ${calculatedTotalCost.toLocaleString("vi-VN")} đ)`);
