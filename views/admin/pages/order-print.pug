@@ -27,6 +27,24 @@ block main
       border-bottom: 1px dashed #000;
       margin: 6px 0;
     }
+    .barcode-box {
+      background: #fff;
+      text-align: center;
+      margin: 4px 0;
+    }
+    .imei-barcode-card {
+      border: 1px solid #dee2e6;
+      border-radius: 4px;
+      padding: 4px 6px;
+      background: #fff;
+      display: inline-block;
+    }
+    body.hide-imei-barcodes .imei-barcode-wrap {
+      display: none !important;
+    }
+    body:not(.hide-imei-barcodes) .imei-text-only {
+      display: none !important;
+    }
     @media print {
       html, body {
         margin: 0 !important;
@@ -94,7 +112,11 @@ block main
           .d-flex.align-items-center.gap-2
             h4.card-title.mb-0 In hóa đơn: #{order.code}
             span.badge.bg-success Đã hoàn tất
-          .d-flex.gap-2
+          .d-flex.align-items-center.flex-wrap.gap-2
+            if order.totalImeiCount > 0
+              .form-check.form-switch.mb-0.me-2
+                input#toggleImeiBarcodes.form-check-input(type="checkbox" checked)
+                label.form-check-label.small.fw-semibold(for="toggleImeiBarcodes") In kèm mã vạch IMEI
             button.btn.btn-success(type="button" onclick="printInvoiceMode('k80')")
               | In hóa đơn nhiệt K80
             button.btn.btn-outline-success(type="button" onclick="printInvoiceMode('a4')")
@@ -127,6 +149,8 @@ block main
                   | HÓA ĐƠN BÁN HÀNG
               div.small Mã phiếu: 
                 strong #{order.code}
+              if order.codeBarcodeA4
+                .barcode-box.mt-1(style="display: inline-block;") !{order.codeBarcodeA4}
               if order.orderType === 'wholesale'
                 div.badge.bg-primary.text-white.mb-1 Đơn bán sỉ đại lý
               div.small Ngày lập: #{order.createdAtFormat}
@@ -205,10 +229,13 @@ block main
                     .fw-semibold #{item.name}
                     if item.variant && item.variant.length > 0
                       small.text-muted.d-block #{item.variant.join(' | ')}
-                    if item.identifiers && item.identifiers.length > 0
-                      .mt-1.p-1.border.rounded.bg-light
-                        span.small.fw-bold.d-block.mb-1 Danh sách IMEI xuất kho (#{item.identifiers.length}):
-                        .d-flex.flex-wrap.gap-1
+                    if item.imeiBarcodes && item.imeiBarcodes.length > 0
+                      .mt-1.p-2.border.rounded.bg-light
+                        span.small.fw-bold.d-block.mb-1 Danh sách IMEI xuất kho (#{item.imeiBarcodes.length}):
+                        .imei-barcode-wrap.d-flex.flex-wrap.gap-2
+                          each bc in item.imeiBarcodes
+                            .imei-barcode-card !{bc.svgA4}
+                        .imei-text-only.d-flex.flex-wrap.gap-1
                           each imei in item.identifiers
                             span.badge.border.text-dark.bg-white.font-monospace #{imei}
                   td.text-center #{item.quantity}
@@ -309,6 +336,8 @@ block main
               else
                 | HÓA ĐƠN BÁN HÀNG
             div Mã: <strong>#{order.code}</strong>
+            if order.codeBarcodeK80
+              .barcode-box !{order.codeBarcodeK80}
             if order.orderType === 'wholesale'
               div.fw-bold [ĐƠN SỈ ĐẠI LÝ]
             div(style="font-size: 11px;") Ngày: #{order.createdAtFormat}
@@ -341,8 +370,12 @@ block main
                 .fw-bold(style="font-size: 12px;") #{item.name}
                 if item.variant && item.variant.length > 0
                   div(style="font-size: 10.5px;") #{item.variant.join(' | ')}
-                if item.identifiers && item.identifiers.length > 0
-                  div(style="font-size: 10.5px; word-break: break-all;") IMEI: #{item.identifiers.join(', ')}
+                if item.imeiBarcodes && item.imeiBarcodes.length > 0
+                  .imei-barcode-wrap.mt-1
+                    div(style="font-size: 10px; font-weight: 700;") IMEI (#{item.imeiBarcodes.length}):
+                    each bc in item.imeiBarcodes
+                      .barcode-box !{bc.svgK80}
+                  .imei-text-only(style="font-size: 10.5px; word-break: break-all;") IMEI: #{item.identifiers.join(', ')}
                 .k80-row(style="font-size: 11.5px;")
                   span.k80-label #{item.quantity} x #{(item.price || 0).toLocaleString('vi-VN')}đ
                   strong.k80-val #{((item.price || 0) * (item.quantity || 1) - (item.discount || 0)).toLocaleString('vi-VN')}đ
@@ -434,3 +467,9 @@ block main
     }
     document.body.setAttribute('data-print-mode', 'k80');
     applyPagePrintSize('k80');
+    const toggleImeiBarcodes = document.getElementById('toggleImeiBarcodes');
+    if (toggleImeiBarcodes) {
+      toggleImeiBarcodes.addEventListener('change', () => {
+        document.body.classList.toggle('hide-imei-barcodes', !toggleImeiBarcodes.checked);
+      });
+    }

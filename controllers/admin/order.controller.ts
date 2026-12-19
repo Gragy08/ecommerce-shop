@@ -17,6 +17,7 @@ import { syncStockToProduct, ensureDefaultVariantsForProducts } from "../../help
 import { searchAndRankVariants, escapeRegex } from "../../helpers/product-search.helper";
 import { logAdminAction } from "../../helpers/log.helper";
 import { addPointByAmount } from "../../helpers/point.helper";
+import { renderCode128Svg } from "../../helpers/barcode.helper";
 
 /**
  * Tự động bổ sung variantId, variantSku, inventoryType cho các đơn hàng cũ chưa có thông tin biến thể
@@ -655,6 +656,70 @@ export const printInvoice = async (req: Request, res: Response): Promise<void> =
     order.paidAmountFormatted = `${paidAmount.toLocaleString("vi-VN")} đ`;
     order.remainingDebtFormatted = `${remainingDebt.toLocaleString("vi-VN")} đ`;
     order.subTotalFormatted = `${Number(order.subTotal || 0).toLocaleString("vi-VN")} đ`;
+
+    // Đồng bộ danh sách IMEI từ cả order.items và bảng InventoryItem (trường hợp đơn online xuất kho/gán IMEI sau)
+    const assignedInventoryItems: any[] = await InventoryItem.find({
+      $or: [{ orderId: order._id }, { soldOrderId: order._id }],
+      identifier: { $exists: true, $nin: ["", null] },
+      deleted: false
+    })
+      .select("productId variantId identifier")
+      .lean();
+
+    const imeiByVariant = new Map<string, string[]>();
+    const imeiByProduct = new Map<string, string[]>();
+    for (const inv of assignedInventoryItems) {
+      const code = String(inv.identifier || "").trim().toUpperCase();
+      if (!code) continue;
+      if (inv.variantId) {
+        const vk = String(inv.variantId);
+        if (!imeiByVariant.has(vk)) imeiByVariant.set(vk, []);
+        imeiByVariant.get(vk)!.push(code);
+      }
+      if (inv.productId) {
+        const pk = String(inv.productId);
+        if (!imeiByProduct.has(pk)) imeiByProduct.set(pk, []);
+        imeiByProduct.get(pk)!.push(code);
+      }
+    }
+
+    let totalImeiCount = 0;
+    const usedFallbackImeis = new Set<string>();
+    if (Array.isArray(order.items)) {
+      for (const item of order.items) {
+        const existingList: string[] = Array.isArray(item.identifiers)
+          ? item.identifiers.map((x: any) => String(x || "").trim().toUpperCase()).filter(Boolean)
+          : [];
+        const merged = new Set<string>(existingList);
+        existingList.forEach((c) => usedFallbackImeis.add(c));
+
+        if (merged.size === 0) {
+          const byVar = item.variantId ? (imeiByVariant.get(String(item.variantId)) || []) : [];
+          const candidates = byVar.length > 0
+            ? byVar
+            : (item.productId ? (imeiByProduct.get(String(item.productId)) || []) : []);
+          for (const c of candidates) {
+            if (!usedFallbackImeis.has(c) && merged.size < Math.max(1, Number(item.quantity || 1))) {
+              merged.add(c);
+              usedFallbackImeis.add(c);
+            }
+          }
+        }
+
+        const finalImeis = Array.from(merged);
+        item.identifiers = finalImeis;
+        item.imeiBarcodes = finalImeis.map((code) => ({
+          code,
+          svgK80: renderCode128Svg(code, { height: 28, fontSize: 10, maxWidthCss: "64mm" }),
+          svgA4: renderCode128Svg(code, { height: 26, fontSize: 9.5, maxWidthCss: "175px" })
+        }));
+        totalImeiCount += finalImeis.length;
+      }
+    }
+
+    order.totalImeiCount = totalImeiCount;
+    order.codeBarcodeK80 = renderCode128Svg(order.code, { height: 26, fontSize: 10, maxWidthCss: "56mm" });
+    order.codeBarcodeA4 = renderCode128Svg(order.code, { height: 28, fontSize: 10, maxWidthCss: "185px" });
 
     res.render("admin/pages/order-print", {
       pageTitle: `In hóa đơn: ${order.code}`,
