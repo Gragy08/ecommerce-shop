@@ -46,11 +46,20 @@ block main
 
             .row.mt-3
               .col-12
-                .d-flex.justify-content-between.align-items-center.mb-2
+                .d-flex.flex-wrap.justify-content-between.align-items-center.gap-2.mb-2
                   label.form-label.fw-bold.mb-0 Danh sách sản phẩm nhập kho *
-                  button#btnAddReceiptLine.btn.btn-sm.btn-outline-primary(type="button")
-                    i.fa-solid.fa-plus.me-1
-                    | Thêm dòng sản phẩm
+                  .d-flex.flex-wrap.gap-2
+                    a.btn.btn-sm.btn-outline-secondary(href=`/${pathAdmin}/inventory/receipt/csv-template`)
+                      i.fa-solid.fa-download.me-1
+                      | Tải CSV mẫu
+                    button#btnImportReceiptCsv.btn.btn-sm.btn-outline-success(type="button")
+                      i.fa-solid.fa-file-csv.me-1
+                      | Nhập từ CSV
+                    input#receiptCsvInput(type="file" accept=".csv,text/csv" style="display: none;")
+                    button#btnAddReceiptLine.btn.btn-sm.btn-outline-primary(type="button")
+                      i.fa-solid.fa-plus.me-1
+                      | Thêm dòng sản phẩm
+                #csvImportFeedback.alert.d-none.py-2.px-3.mb-2.small
                 .table-responsive(style="min-height: 200px;")
                   table#tableReceiptLines.table.table-bordered.align-middle.mb-0
                     thead.table-light

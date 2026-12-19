@@ -11,6 +11,8 @@ import { pathAdmin } from "../../configs/variable.config";
 import { logAdminAction } from "../../helpers/log.helper";
 import { syncStockToProduct, ensureDefaultVariantsForProducts } from "../../helpers/variant.helper";
 import moment from "moment";
+import Papa from "papaparse";
+import { Parser } from "json2csv";
 
 interface ReceiptLineInput {
   variantId: string;
@@ -400,6 +402,268 @@ export const createReceipt = async (_req: Request, res: Response): Promise<void>
   } catch (error) {
     console.error("Create receipt view error:", error);
     res.redirect(`/${pathAdmin}/inventory/receipt`);
+  }
+};
+
+// [GET] /admin/inventory/receipt/csv-template — Tải file CSV mẫu nhập kho (UTF-8 BOM chuẩn Excel)
+export const downloadReceiptCsvTemplate = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    await ensureDefaultVariantsForProducts();
+    const variants: any[] = await ProductVariant.find({ status: "active" })
+      .populate("productId", "name inventoryType purchasePrice deleted")
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .lean();
+
+    const active = variants.filter((v) => v.productId && !v.productId.deleted);
+    const imeiSample = active.find((v) => (v.productId.inventoryType || "quantity") === "imei");
+    const qtySample = active.find((v) => (v.productId.inventoryType || "quantity") === "quantity");
+
+    const buildLabel = (v: any) => {
+      const attrs = Array.isArray(v.attributeValue)
+        ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" - ")
+        : "";
+      return `${v.productId.name || ""}${attrs ? " - " + attrs : ""}`;
+    };
+
+    const rows: any[] = [];
+    if (imeiSample) {
+      rows.push({
+        "Mã SKU": imeiSample.sku || "",
+        "Sản phẩm (tham khảo)": buildLabel(imeiSample),
+        "Danh sách IMEI": "'359988770001091 | 359988770001092",
+        "Số lượng": 2,
+        "Giá nhập (VNĐ)": Number(imeiSample.purchasePrice || imeiSample.productId.purchasePrice || 30000000),
+        "Ghi chú": "Nhập nhiều IMEI cách nhau bởi dấu | hoặc tách nhiều dòng cùng Mã SKU"
+      });
+    }
+    if (qtySample) {
+      rows.push({
+        "Mã SKU": qtySample.sku || "",
+        "Sản phẩm (tham khảo)": buildLabel(qtySample),
+        "Danh sách IMEI": "",
+        "Số lượng": 10,
+        "Giá nhập (VNĐ)": Number(qtySample.purchasePrice || qtySample.productId.purchasePrice || 200000),
+        "Ghi chú": "Phụ kiện theo số lượng để trống cột IMEI"
+      });
+    }
+
+    const fields = [
+      "Mã SKU",
+      "Sản phẩm (tham khảo)",
+      "Danh sách IMEI",
+      "Số lượng",
+      "Giá nhập (VNĐ)",
+      "Ghi chú"
+    ];
+    const parser = new Parser({ fields });
+    const csv = "\uFEFF" + (rows.length > 0 ? parser.parse(rows) : fields.join(","));
+
+    res.header("Content-Type", "text/csv; charset=utf-8");
+    res.attachment("mau-nhap-kho.csv");
+    res.send(csv);
+  } catch (error) {
+    console.error("Download receipt CSV template error:", error);
+    res.status(500).send("Lỗi khi tạo file CSV mẫu!");
+  }
+};
+
+// [POST] /admin/inventory/receipt/parse-csv — Đọc & đối chiếu file CSV nhập kho hàng loạt
+export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const file = (req as any).file;
+    if (!file || !file.buffer) {
+      res.status(400).json({ code: "error", message: "Vui lòng chọn tệp CSV cần nhập!" });
+      return;
+    }
+
+    const csvText = file.buffer.toString("utf8").replace(/^\uFEFF/, "");
+    const parsed = Papa.parse<Record<string, any>>(csvText, {
+      header: true,
+      skipEmptyLines: true
+    });
+
+    if (!parsed.data || parsed.data.length === 0) {
+      res.status(400).json({ code: "error", message: "Tệp CSV trống hoặc không đúng định dạng có dòng tiêu đề!" });
+      return;
+    }
+
+    await ensureDefaultVariantsForProducts();
+    const allVariants: any[] = await ProductVariant.find({ status: "active" })
+      .populate("productId", "name inventoryType purchasePrice deleted")
+      .lean();
+    const activeVariants = allVariants.filter((v) => v.productId && !v.productId.deleted);
+
+    const normalizeKey = (s: string) =>
+      String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "d")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+
+    const variantBySku = new Map<string, any>();
+    const variantByTitle = new Map<string, any>();
+    for (const v of activeVariants) {
+      if (v.sku) variantBySku.set(String(v.sku).trim().toUpperCase(), v);
+      const attrs = Array.isArray(v.attributeValue)
+        ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" ")
+        : "";
+      const fullKey = normalizeKey(`${v.productId.name || ""} ${attrs}`);
+      if (fullKey && !variantByTitle.has(fullKey)) variantByTitle.set(fullKey, v);
+      const nameOnlyKey = normalizeKey(v.productId.name || "");
+      if (nameOnlyKey && !variantByTitle.has(nameOnlyKey)) variantByTitle.set(nameOnlyKey, v);
+    }
+
+    const pickField = (row: Record<string, any>, aliases: string[]): string => {
+      for (const key of Object.keys(row)) {
+        const norm = normalizeKey(key);
+        if (aliases.some((al) => norm === al || norm.includes(al))) {
+          const val = row[key];
+          if (val !== undefined && val !== null && String(val).trim() !== "") {
+            return String(val).trim();
+          }
+        }
+      }
+      return "";
+    };
+
+    const grouped = new Map<
+      string,
+      {
+        variant: any;
+        identifiers: string[];
+        quantity: number;
+        purchasePrice: number;
+      }
+    >();
+    const warnings: string[] = [];
+    const seenImeisInFile = new Set<string>();
+
+    parsed.data.forEach((row, idx) => {
+      const rowNum = idx + 2;
+      const rawSku = pickField(row, ["masku", "sku", "mavariant", "mabienthe"]);
+      const rawName = pickField(row, ["sanpham", "tensanpham", "product", "name"]);
+      const rawImeis = pickField(row, ["danhsachimei", "imei", "serial", "identifiers"]);
+      const rawQty = pickField(row, ["soluong", "quantity", "qty", "sl"]);
+      const rawPrice = pickField(row, ["gianhap", "dongia", "purchaseprice", "price"]);
+
+      if (!rawSku && !rawName && !rawImeis) return;
+
+      let matchedVariant: any = null;
+      if (rawSku) {
+        matchedVariant = variantBySku.get(rawSku.replace(/^'/, "").trim().toUpperCase()) || null;
+      }
+      if (!matchedVariant && rawName) {
+        const cleanName = rawName.replace(/\s*x\d+\s*$/i, "").trim();
+        matchedVariant = variantByTitle.get(normalizeKey(cleanName)) || null;
+      }
+
+      if (!matchedVariant) {
+        warnings.push(`Dòng ${rowNum}: Không tìm thấy biến thể khớp với "${rawSku || rawName}".`);
+        return;
+      }
+
+      const vId = String(matchedVariant._id);
+      const trackingType = matchedVariant.productId?.inventoryType || "quantity";
+      const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
+      const defaultPrice = Number(matchedVariant.purchasePrice || matchedVariant.productId?.purchasePrice || 0);
+      const effectivePrice = parsedPrice > 0 ? parsedPrice : defaultPrice;
+
+      if (!grouped.has(vId)) {
+        grouped.set(vId, {
+          variant: matchedVariant,
+          identifiers: [],
+          quantity: 0,
+          purchasePrice: effectivePrice
+        });
+      }
+      const entry = grouped.get(vId)!;
+      if (parsedPrice > 0) entry.purchasePrice = parsedPrice;
+
+      if (trackingType === "imei") {
+        const imeiList = rawImeis
+          .split(/[\n|;,]+/)
+          .map((s) => s.replace(/^'+/, "").trim().toUpperCase())
+          .filter(Boolean);
+
+        if (imeiList.length === 0) {
+          warnings.push(`Dòng ${rowNum} (${matchedVariant.sku}): Sản phẩm quản lý IMEI nhưng cột IMEI đang trống.`);
+          return;
+        }
+        for (const imei of imeiList) {
+          if (seenImeisInFile.has(imei)) {
+            warnings.push(`Dòng ${rowNum}: Trùng mã IMEI "${imei}" ngay trong file CSV (đã tự bỏ qua bản trùng).`);
+            continue;
+          }
+          seenImeisInFile.add(imei);
+          entry.identifiers.push(imei);
+        }
+        entry.quantity = entry.identifiers.length;
+      } else {
+        const qty = Math.max(1, parseInt(String(rawQty).replace(/[^0-9]/g, ""), 10) || 1);
+        entry.quantity += qty;
+      }
+    });
+
+    const allParsedImeis = Array.from(seenImeisInFile);
+    const existingSet = new Set<string>();
+    if (allParsedImeis.length > 0) {
+      const existingDocs = await InventoryItem.find({
+        identifier: { $in: allParsedImeis },
+        deleted: false
+      })
+        .select("identifier status")
+        .lean();
+      for (const doc of existingDocs) {
+        existingSet.add(String(doc.identifier));
+        warnings.push(`Mã IMEI "${doc.identifier}" đã tồn tại trong kho (trạng thái: ${doc.status}) — vui lòng xóa trước khi tạo phiếu!`);
+      }
+    }
+
+    const lines = Array.from(grouped.values())
+      .filter((g) => g.quantity > 0)
+      .map((g) => {
+        const v = g.variant;
+        const trackingType = v.productId?.inventoryType || "quantity";
+        const labels = Array.isArray(v.attributeValue)
+          ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" - ")
+          : "";
+        return {
+          variantId: String(v._id),
+          sku: v.sku || "",
+          productName: v.productId?.name || "",
+          fullTitle: `${v.productId?.name || ""}${labels ? " - " + labels : ""}${v.sku ? " (" + v.sku + ")" : ""}`,
+          trackingType,
+          identifiers: g.identifiers,
+          quantity: g.quantity,
+          purchasePrice: g.purchasePrice
+        };
+      });
+
+    if (lines.length === 0) {
+      res.status(400).json({
+        code: "error",
+        message: warnings[0] || "Không đọc được dòng sản phẩm hợp lệ nào từ file CSV!",
+        warnings
+      });
+      return;
+    }
+
+    const totalImeiCount = lines.reduce((sum, l) => sum + (l.trackingType === "imei" ? l.identifiers.length : 0), 0);
+    const totalQtyCount = lines.reduce((sum, l) => sum + l.quantity, 0);
+
+    res.json({
+      code: "success",
+      message: `Đã nạp ${lines.length} biến thể (${totalQtyCount} sản phẩm${totalImeiCount > 0 ? `, ${totalImeiCount} IMEI` : ""}) từ file CSV!`,
+      lines,
+      warnings,
+      existingImeis: Array.from(existingSet)
+    });
+  } catch (error) {
+    console.error("Parse receipt CSV error:", error);
+    res.status(500).json({ code: "error", message: "Lỗi hệ thống khi đọc tệp CSV nhập kho!" });
   }
 };
 

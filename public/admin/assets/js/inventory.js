@@ -268,8 +268,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Thêm dòng mới
-  btnAddReceiptLine?.addEventListener("click", () => {
-    if (!tableReceiptLines) return;
+  const createEmptyReceiptRow = () => {
     const newRow = document.createElement("tr");
     newRow.className = "receipt-line";
     newRow.innerHTML = `
@@ -289,6 +288,104 @@ document.addEventListener("DOMContentLoaded", () => {
     `;
     tableReceiptLines.appendChild(newRow);
     bindLineEvents(newRow);
+    return newRow;
+  };
+
+  btnAddReceiptLine?.addEventListener("click", () => {
+    if (!tableReceiptLines) return;
+    createEmptyReceiptRow();
+  });
+
+  // Import danh sách sản phẩm & IMEI từ file CSV
+  const btnImportCsv = document.querySelector("#btnImportReceiptCsv");
+  const receiptCsvInput = document.querySelector("#receiptCsvInput");
+  const csvImportFeedback = document.querySelector("#csvImportFeedback");
+
+  btnImportCsv?.addEventListener("click", () => {
+    if (receiptCsvInput) {
+      receiptCsvInput.value = "";
+      receiptCsvInput.click();
+    }
+  });
+
+  receiptCsvInput?.addEventListener("change", async () => {
+    const file = receiptCsvInput.files && receiptCsvInput.files[0];
+    if (!file || !tableReceiptLines) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    if (btnImportCsv) {
+      btnImportCsv.disabled = true;
+      btnImportCsv.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang đọc CSV...';
+    }
+
+    try {
+      const res = await fetch(`/${pathAdmin}/inventory/receipt/parse-csv`, {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+
+      if (data.code === "success" && Array.isArray(data.lines) && data.lines.length > 0) {
+        tableReceiptLines.innerHTML = "";
+        for (const lineData of data.lines) {
+          const row = createEmptyReceiptRow();
+          const variantObj = variantList.find((v) => v.id === lineData.variantId) || {
+            id: lineData.variantId,
+            fullTitle: lineData.fullTitle,
+            trackingType: lineData.trackingType,
+            defaultPrice: lineData.purchasePrice
+          };
+          selectVariantForLine(row, variantObj);
+
+          const priceEl = row.querySelector(".variant-price");
+          if (priceEl && lineData.purchasePrice >= 0) {
+            priceEl.value = lineData.purchasePrice;
+          }
+
+          if (lineData.trackingType === "imei") {
+            const idfEl = row.querySelector(".variant-identifiers");
+            if (idfEl) {
+              idfEl.value = (lineData.identifiers || []).join("\n");
+              idfEl.rows = Math.min(6, Math.max(2, (lineData.identifiers || []).length));
+            }
+          } else {
+            const qtyEl = row.querySelector(".variant-quantity");
+            if (qtyEl) qtyEl.value = lineData.quantity || 1;
+          }
+
+          calcLineTotal(row);
+        }
+        calcReceiptTotal();
+
+        if (csvImportFeedback) {
+          const hasWarn = Array.isArray(data.warnings) && data.warnings.length > 0;
+          csvImportFeedback.className = `alert py-2 px-3 mb-2 small ${hasWarn ? "alert-warning" : "alert-success"}`;
+          csvImportFeedback.innerHTML = `
+            <div class="fw-semibold">${data.message}</div>
+            ${hasWarn ? `<ul class="mb-0 mt-1 ps-3">${data.warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
+          `;
+        }
+        if (typeof notyf !== "undefined") notyf.success(data.message);
+      } else {
+        if (csvImportFeedback) {
+          csvImportFeedback.className = "alert alert-danger py-2 px-3 mb-2 small";
+          csvImportFeedback.innerHTML = `
+            <div class="fw-semibold">${data.message || "Không thể đọc file CSV!"}</div>
+            ${Array.isArray(data.warnings) && data.warnings.length ? `<ul class="mb-0 mt-1 ps-3">${data.warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
+          `;
+        }
+        if (typeof notyf !== "undefined") notyf.error(data.message || "Không thể đọc file CSV!");
+      }
+    } catch (_err) {
+      if (typeof notyf !== "undefined") notyf.error("Lỗi kết nối khi tải lên tệp CSV!");
+    } finally {
+      if (btnImportCsv) {
+        btnImportCsv.disabled = false;
+        btnImportCsv.innerHTML = '<i class="fa-solid fa-file-csv me-1"></i>Nhập từ CSV';
+      }
+    }
   });
 
   // Submit tạo phiếu nhập kho
