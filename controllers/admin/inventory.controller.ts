@@ -11,6 +11,7 @@ import { pathAdmin } from "../../configs/variable.config";
 import { logAdminAction } from "../../helpers/log.helper";
 import { syncStockToProduct, ensureDefaultVariantsForProducts } from "../../helpers/variant.helper";
 import moment from "moment";
+import slugify from "slugify";
 import Papa from "papaparse";
 import { Parser } from "json2csv";
 
@@ -529,6 +530,11 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       return "";
     };
 
+    const autoCreateDraft =
+      req.body?.autoCreateDraft === "true" ||
+      req.body?.autoCreateDraft === true ||
+      req.body?.autoCreateDraft === "1";
+
     const grouped = new Map<
       string,
       {
@@ -539,9 +545,11 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     >();
     const warnings: string[] = [];
+    const createdDrafts: { productId: string; name: string; sku: string; inventoryType: string }[] = [];
     const seenImeisInFile = new Set<string>();
 
-    parsed.data.forEach((row, idx) => {
+    for (let idx = 0; idx < parsed.data.length; idx++) {
+      const row = parsed.data[idx];
       const rowNum = idx + 2;
       const rawSku = pickField(row, ["masku", "sku", "mavariant", "mabienthe"]);
       const rawName = pickField(row, ["sanpham", "tensanpham", "product", "name"]);
@@ -549,25 +557,84 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       const rawQty = pickField(row, ["soluong", "quantity", "qty", "sl"]);
       const rawPrice = pickField(row, ["gianhap", "dongia", "purchaseprice", "price"]);
 
-      if (!rawSku && !rawName && !rawImeis) return;
+      if (!rawSku && !rawName && !rawImeis) continue;
 
       let matchedVariant: any = null;
-      if (rawSku) {
-        matchedVariant = variantBySku.get(rawSku.replace(/^'/, "").trim().toUpperCase()) || null;
+      const cleanSku = rawSku.replace(/^'+/, "").trim().toUpperCase();
+      if (cleanSku) {
+        matchedVariant = variantBySku.get(cleanSku) || null;
       }
       if (!matchedVariant && rawName) {
         const cleanName = rawName.replace(/\s*x\d+\s*$/i, "").trim();
         matchedVariant = variantByTitle.get(normalizeKey(cleanName)) || null;
       }
 
+      const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
+
+      // Hướng B: Tự động tạo sản phẩm nháp (status: "inactive") + ProductVariant cho SKU chưa có
+      if (!matchedVariant && autoCreateDraft && (cleanSku || rawName)) {
+        const draftName = (rawName || cleanSku).replace(/\s*x\d+\s*$/i, "").trim();
+        const inferredType: "imei" | "quantity" = rawImeis.trim() ? "imei" : "quantity";
+        const baseSlug = slugify(draftName, { lower: true, strict: true }) || `sp-${Date.now()}`;
+        const existingSlug = await Product.exists({ slug: baseSlug });
+        const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
+        const searchStr = slugify(draftName, { replacement: " ", lower: true });
+
+        let finalSku = cleanSku || `${slugify(draftName, { replacement: "-", lower: false, strict: true }).toUpperCase().slice(0, 18)}-${Date.now().toString().slice(-4)}`;
+        if (await ProductVariant.exists({ sku: finalSku })) {
+          finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
+        }
+
+        const newDraftProduct: any = await Product.create({
+          name: draftName,
+          slug: finalSlug,
+          search: searchStr,
+          sku: finalSku,
+          status: "inactive", // Tạm ẩn — không hiện lên storefront cho tới khi bổ sung ảnh & giá bán
+          inventoryType: inferredType,
+          purchasePrice: parsedPrice,
+          priceOld: 0,
+          priceNew: 0,
+          priceWholeSale: 0,
+          stock: 0,
+          images: [],
+          variants: [],
+          deleted: false
+        });
+
+        const newDraftVariant: any = await ProductVariant.create({
+          productId: newDraftProduct._id,
+          sku: finalSku,
+          attributeValue: [],
+          purchasePrice: parsedPrice,
+          priceOld: 0,
+          priceNew: 0,
+          priceWholeSale: 0,
+          stock: 0,
+          status: "active"
+        });
+
+        matchedVariant = {
+          ...newDraftVariant.toObject(),
+          productId: newDraftProduct.toObject()
+        };
+        variantBySku.set(finalSku.toUpperCase(), matchedVariant);
+        variantByTitle.set(normalizeKey(draftName), matchedVariant);
+        createdDrafts.push({
+          productId: String(newDraftProduct._id),
+          name: draftName,
+          sku: finalSku,
+          inventoryType: inferredType
+        });
+      }
+
       if (!matchedVariant) {
         warnings.push(`Dòng ${rowNum}: Không tìm thấy biến thể khớp với "${rawSku || rawName}".`);
-        return;
+        continue;
       }
 
       const vId = String(matchedVariant._id);
       const trackingType = matchedVariant.productId?.inventoryType || "quantity";
-      const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
       const defaultPrice = Number(matchedVariant.purchasePrice || matchedVariant.productId?.purchasePrice || 0);
       const effectivePrice = parsedPrice > 0 ? parsedPrice : defaultPrice;
 
@@ -590,7 +657,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
 
         if (imeiList.length === 0) {
           warnings.push(`Dòng ${rowNum} (${matchedVariant.sku}): Sản phẩm quản lý IMEI nhưng cột IMEI đang trống.`);
-          return;
+          continue;
         }
         for (const imei of imeiList) {
           if (seenImeisInFile.has(imei)) {
@@ -605,7 +672,14 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
         const qty = Math.max(1, parseInt(String(rawQty).replace(/[^0-9]/g, ""), 10) || 1);
         entry.quantity += qty;
       }
-    });
+    }
+
+    if (createdDrafts.length > 0) {
+      await logAdminAction(
+        req as any,
+        `Import CSV nhập kho: tự động tạo ${createdDrafts.length} sản phẩm nháp (Tạm ẩn): ${createdDrafts.map((d) => `${d.name} [${d.sku}]`).join(", ")}`
+      );
+    }
 
     const allParsedImeis = Array.from(seenImeisInFile);
     const existingSet = new Set<string>();
@@ -659,6 +733,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       message: `Đã nạp ${lines.length} biến thể (${totalQtyCount} sản phẩm${totalImeiCount > 0 ? `, ${totalImeiCount} IMEI` : ""}) từ file CSV!`,
       lines,
       warnings,
+      createdDrafts,
       existingImeis: Array.from(existingSet)
     });
   } catch (error) {

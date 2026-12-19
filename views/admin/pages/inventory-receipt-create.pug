@@ -48,7 +48,11 @@ block main
               .col-12
                 .d-flex.flex-wrap.justify-content-between.align-items-center.gap-2.mb-2
                   label.form-label.fw-bold.mb-0 Danh sách sản phẩm nhập kho *
-                  .d-flex.flex-wrap.gap-2
+                  .d-flex.flex-wrap.align-items-center.gap-2
+                    .form-check.form-switch.mb-0.me-1
+                      input#autoCreateDraftSku.form-check-input(type="checkbox" checked)
+                      label.form-check-label.small(for="autoCreateDraftSku" title="Tự động tạo sản phẩm ở trạng thái Tạm ẩn (chưa hiện trên Web) nếu SKU trong CSV chưa tồn tại")
+                        | Tự tạo SP nháp cho SKU mới
                     a.btn.btn-sm.btn-outline-secondary(href=`/${pathAdmin}/inventory/receipt/csv-template`)
                       i.fa-solid.fa-download.me-1
                       | Tải CSV mẫu

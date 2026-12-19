@@ -312,8 +312,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const file = receiptCsvInput.files && receiptCsvInput.files[0];
     if (!file || !tableReceiptLines) return;
 
+    const autoCreateDraftEl = document.querySelector("#autoCreateDraftSku");
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("autoCreateDraft", autoCreateDraftEl && autoCreateDraftEl.checked ? "true" : "false");
 
     if (btnImportCsv) {
       btnImportCsv.disabled = true;
@@ -331,12 +333,19 @@ document.addEventListener("DOMContentLoaded", () => {
         tableReceiptLines.innerHTML = "";
         for (const lineData of data.lines) {
           const row = createEmptyReceiptRow();
-          const variantObj = variantList.find((v) => v.id === lineData.variantId) || {
-            id: lineData.variantId,
-            fullTitle: lineData.fullTitle,
-            trackingType: lineData.trackingType,
-            defaultPrice: lineData.purchasePrice
-          };
+          let variantObj = variantList.find((v) => v.id === lineData.variantId);
+          if (!variantObj) {
+            variantObj = {
+              id: lineData.variantId,
+              productName: lineData.productName || "",
+              sku: lineData.sku || "",
+              labels: "",
+              fullTitle: lineData.fullTitle,
+              trackingType: lineData.trackingType,
+              defaultPrice: lineData.purchasePrice
+            };
+            variantList.push(variantObj);
+          }
           selectVariantForLine(row, variantObj);
 
           const priceEl = row.querySelector(".variant-price");
@@ -361,10 +370,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (csvImportFeedback) {
           const hasWarn = Array.isArray(data.warnings) && data.warnings.length > 0;
+          const drafts = Array.isArray(data.createdDrafts) ? data.createdDrafts : [];
+          const draftHtml = drafts.length > 0
+            ? `<div class="mt-2 pt-2 border-top">
+                <div class="fw-semibold text-primary">Đã tự động tạo ${drafts.length} sản phẩm nháp (trạng thái Tạm ẩn — chưa hiện lên Web):</div>
+                <ul class="mb-0 mt-1 ps-3">
+                  ${drafts.map((d) => `<li><strong>${d.name}</strong> (<code>${d.sku}</code>) — <a href="/${pathAdmin}/product/edit/${d.productId}" target="_blank" class="text-decoration-underline">Bổ sung ảnh & giá bán</a></li>`).join("")}
+                </ul>
+              </div>`
+            : "";
           csvImportFeedback.className = `alert py-2 px-3 mb-2 small ${hasWarn ? "alert-warning" : "alert-success"}`;
           csvImportFeedback.innerHTML = `
             <div class="fw-semibold">${data.message}</div>
             ${hasWarn ? `<ul class="mb-0 mt-1 ps-3">${data.warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
+            ${draftHtml}
           `;
         }
         if (typeof notyf !== "undefined") notyf.success(data.message);
