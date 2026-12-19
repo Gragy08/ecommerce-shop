@@ -12,6 +12,7 @@ const uploadCsv = multer({
 // Tồn kho
 router.get("/", checkPermission("inventory-list"), inventoryController.list);
 router.get("/list", checkPermission("inventory-list"), inventoryController.list);
+router.get("/print", checkPermission("inventory-list"), inventoryController.printInventory);
 router.get("/items/:variantId", checkPermission("inventory-list"), inventoryController.variantItemsJson);
 router.patch("/item/change-status/:id", checkPermission("inventory-role"), inventoryController.changeItemStatus);
 

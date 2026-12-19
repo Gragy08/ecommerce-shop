@@ -65,186 +65,250 @@ const createReceiptCode = (): string => {
 };
 
 // ==========================================
-// 1. DANH SÁCH TỒN KHO (BƯỚC 2.2)
+// 1. DANH SÁCH TỒN KHO & IN PHIẾU KHO THEO KỲ
 // ==========================================
-export const list = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim() : "";
-    const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
-    const parentCategory = typeof req.query.parentCategory === "string" ? req.query.parentCategory.trim() : "";
+const buildInventoryReportData = async (req: Request) => {
+  const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim() : "";
+  const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const parentCategory = typeof req.query.parentCategory === "string" ? req.query.parentCategory.trim() : "";
+  const fromDate = typeof req.query.fromDate === "string" ? req.query.fromDate.trim() : "";
+  const toDate = typeof req.query.toDate === "string" ? req.query.toDate.trim() : "";
 
-    // Lấy toàn bộ danh mục để xây dựng bộ lọc danh mục cha (gom cả các danh mục con bên trong)
-    const allCategories: any[] = await CategoryProduct.find({ deleted: false })
-      .select("_id name parent")
-      .sort({ name: 1 })
-      .lean();
-    const parentCategories = allCategories.filter((c) => !c.parent || String(c.parent).trim() === "");
+  const allCategories: any[] = await CategoryProduct.find({ deleted: false })
+    .select("_id name parent")
+    .sort({ name: 1 })
+    .lean();
+  const parentCategories = allCategories.filter((c) => !c.parent || String(c.parent).trim() === "");
 
-    const andConditions: any[] = [{ deleted: false }];
-    if (["available", "sold", "warranty", "returned", "damaged", "liquidated"].includes(status)) {
-      andConditions.push({ status });
+  const andConditions: any[] = [{ deleted: false }];
+  const validStatus = ["available", "sold", "warranty", "returned", "damaged", "liquidated"].includes(status)
+    ? status
+    : "";
+  if (validStatus) {
+    andConditions.push({ status: validStatus });
+  }
+
+  // Lọc theo khoảng ngày (giờ Việt Nam UTC+7)
+  if (fromDate || toDate) {
+    const dateRange: any = {};
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+      dateRange.$gte = new Date(`${fromDate}T00:00:00.000+07:00`);
     }
-
-    if (parentCategory) {
-      if (parentCategory === "uncategorized") {
-        const uncategorizedProducts = await Product.find({
-          deleted: false,
-          $or: [{ category: { $exists: false } }, { category: { $size: 0 } }]
-        })
-          .select("_id")
-          .lean();
-        andConditions.push({ productId: { $in: uncategorizedProducts.map((p) => p._id) } });
+    if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      dateRange.$lte = new Date(`${toDate}T23:59:59.999+07:00`);
+    }
+    if (Object.keys(dateRange).length > 0) {
+      if (validStatus === "sold") {
+        andConditions.push({
+          $or: [
+            { soldAt: dateRange },
+            { soldAt: { $exists: false }, updatedAt: dateRange },
+            { soldAt: null, updatedAt: dateRange }
+          ]
+        });
+      } else if (validStatus === "available") {
+        andConditions.push({
+          $or: [
+            { receivedAt: dateRange },
+            { receivedAt: { $exists: false }, createdAt: dateRange }
+          ]
+        });
       } else {
-        const collectDescendantIds = (rootId: string): string[] => {
-          const collected = new Set<string>([rootId]);
-          const queue = [rootId];
-          while (queue.length > 0) {
-            const curr = queue.shift()!;
-            for (const cat of allCategories) {
-              const cid = String(cat._id);
-              if (String(cat.parent || "") === curr && !collected.has(cid)) {
-                collected.add(cid);
-                queue.push(cid);
-              }
-            }
-          }
-          return Array.from(collected);
-        };
-
-        const targetCategoryIds = collectDescendantIds(parentCategory);
-        const matchedCatProducts = await Product.find({
-          deleted: false,
-          category: { $in: targetCategoryIds }
-        })
-          .select("_id")
-          .lean();
-        andConditions.push({ productId: { $in: matchedCatProducts.map((p) => p._id) } });
+        andConditions.push({
+          $or: [{ receivedAt: dateRange }, { soldAt: dateRange }, { createdAt: dateRange }]
+        });
       }
     }
+  }
 
-    if (keyword) {
-      const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      const [matchedProducts, matchedVariants] = await Promise.all([
-        Product.find({ name: regex, deleted: false }).select("_id").lean(),
-        ProductVariant.find({ sku: regex }).select("_id").lean()
-      ]);
-      andConditions.push({
-        $or: [
-          { identifier: regex },
-          { productId: { $in: matchedProducts.map((p) => p._id) } },
-          { variantId: { $in: matchedVariants.map((v) => v._id) } }
-        ]
+  let parentCategoryName = "";
+  if (parentCategory) {
+    if (parentCategory === "uncategorized") {
+      parentCategoryName = "Chưa phân loại";
+      const uncategorizedProducts = await Product.find({
+        deleted: false,
+        $or: [{ category: { $exists: false } }, { category: { $size: 0 } }]
+      })
+        .select("_id")
+        .lean();
+      andConditions.push({ productId: { $in: uncategorizedProducts.map((p) => p._id) } });
+    } else {
+      const catDoc = allCategories.find((c) => String(c._id) === parentCategory);
+      parentCategoryName = catDoc ? catDoc.name : "";
+      const collectDescendantIds = (rootId: string): string[] => {
+        const collected = new Set<string>([rootId]);
+        const queue = [rootId];
+        while (queue.length > 0) {
+          const curr = queue.shift()!;
+          for (const cat of allCategories) {
+            const cid = String(cat._id);
+            if (String(cat.parent || "") === curr && !collected.has(cid)) {
+              collected.add(cid);
+              queue.push(cid);
+            }
+          }
+        }
+        return Array.from(collected);
+      };
+
+      const targetCategoryIds = collectDescendantIds(parentCategory);
+      const matchedCatProducts = await Product.find({
+        deleted: false,
+        category: { $in: targetCategoryIds }
+      })
+        .select("_id")
+        .lean();
+      andConditions.push({ productId: { $in: matchedCatProducts.map((p) => p._id) } });
+    }
+  }
+
+  if (keyword) {
+    const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    const [matchedProducts, matchedVariants] = await Promise.all([
+      Product.find({ name: regex, deleted: false }).select("_id").lean(),
+      ProductVariant.find({ sku: regex }).select("_id").lean()
+    ]);
+    andConditions.push({
+      $or: [
+        { identifier: regex },
+        { productId: { $in: matchedProducts.map((p) => p._id) } },
+        { variantId: { $in: matchedVariants.map((v) => v._id) } }
+      ]
+    });
+  }
+
+  const find: any = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+
+  const inventoryItems = await InventoryItem.find(find)
+    .populate("productId", "name inventoryType images purchasePrice")
+    .populate("variantId", "sku attributeValue stock purchasePrice")
+    .populate({
+      path: "receiptId",
+      match: { deleted: false },
+      select: "receiptCode supplierId createdAt",
+      populate: { path: "supplierId", select: "name" }
+    })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  interface SkuGroup {
+    variantId: string;
+    productId: string;
+    productName: string;
+    productImage: string;
+    sku: string;
+    attributeLabel: string;
+    inventoryType: string;
+    totalQuantity: number;
+    availableCount: number;
+    soldCount: number;
+    otherCount: number;
+    unitCost: number;
+    totalCostValue: number;
+    suppliers: Array<{ id: string; name: string }>;
+    latestReceipt?: { id: string; code: string; date: Date };
+    identifiers: Array<{
+      id: string;
+      identifier: string;
+      status: string;
+      receiptCode?: string;
+      supplierName?: string;
+    }>;
+  }
+
+  const skuMap = new Map<string, SkuGroup>();
+
+  for (const item of inventoryItems) {
+    if (!item.variantId || !item.productId) continue;
+    const v: any = item.variantId;
+    const p: any = item.productId;
+    const variantIdStr = String(v._id);
+
+    if (!skuMap.has(variantIdStr)) {
+      const attributeLabel = Array.isArray(v.attributeValue)
+        ? v.attributeValue.map((a: any) => a.label || a.value || "").filter(Boolean).join(" - ")
+        : "";
+      const defaultUnitCost = Number(item.purchasePrice || v.purchasePrice || p.purchasePrice || 0);
+
+      skuMap.set(variantIdStr, {
+        variantId: variantIdStr,
+        productId: String(p._id),
+        productName: p.name || "Sản phẩm",
+        productImage: (p.images && p.images[0]) || "",
+        sku: v.sku || "N/A",
+        attributeLabel,
+        inventoryType: item.trackingType || p.inventoryType || "quantity",
+        totalQuantity: 0,
+        availableCount: 0,
+        soldCount: 0,
+        otherCount: 0,
+        unitCost: defaultUnitCost,
+        totalCostValue: 0,
+        suppliers: [],
+        identifiers: []
       });
     }
 
-    const find: any = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+    const group = skuMap.get(variantIdStr)!;
+    const qty = item.trackingType === "quantity" ? (Number(item.quantity) || 1) : 1;
+    const itemCost = Number(item.purchasePrice || v.purchasePrice || p.purchasePrice || 0);
+    if (!group.unitCost && itemCost > 0) group.unitCost = itemCost;
 
-    // Lấy tất cả inventory-items thỏa mãn điều kiện
-    const inventoryItems = await InventoryItem.find(find)
-      .populate("productId", "name inventoryType images")
-      .populate("variantId", "sku attributeValue stock purchasePrice")
-      .populate({
-        path: "receiptId",
-        match: { deleted: false },
-        select: "receiptCode supplierId createdAt",
-        populate: { path: "supplierId", select: "name" }
-      })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    // Gom nhóm theo Variant
-    interface SkuGroup {
-      variantId: string;
-      productId: string;
-      productName: string;
-      productImage: string;
-      sku: string;
-      attributeLabel: string;
-      inventoryType: string;
-      totalQuantity: number;
-      availableCount: number;
-      soldCount: number;
-      otherCount: number;
-      suppliers: Array<{ id: string; name: string }>;
-      latestReceipt?: { id: string; code: string; date: Date };
-      identifiers: Array<{
-        id: string;
-        identifier: string;
-        status: string;
-        receiptCode?: string;
-        supplierName?: string;
-      }>;
+    group.totalQuantity += qty;
+    group.totalCostValue += qty * itemCost;
+    if (item.status === "available") {
+      group.availableCount += qty;
+    } else if (item.status === "sold") {
+      group.soldCount += qty;
+    } else {
+      group.otherCount += qty;
     }
 
-    const skuMap = new Map<string, SkuGroup>();
-
-    for (const item of inventoryItems) {
-      if (!item.variantId || !item.productId) continue;
-      const v: any = item.variantId;
-      const p: any = item.productId;
-      const variantIdStr = String(v._id);
-
-      if (!skuMap.has(variantIdStr)) {
-        const attributeLabel = Array.isArray(v.attributeValue)
-          ? v.attributeValue.map((a: any) => a.label || a.value || "").filter(Boolean).join(" - ")
-          : "";
-
-        skuMap.set(variantIdStr, {
-          variantId: variantIdStr,
-          productId: String(p._id),
-          productName: p.name || "Sản phẩm",
-          productImage: (p.images && p.images[0]) || "",
-          sku: v.sku || "N/A",
-          attributeLabel,
-          inventoryType: item.trackingType || p.inventoryType || "quantity",
-          totalQuantity: 0,
-          availableCount: 0,
-          soldCount: 0,
-          otherCount: 0,
-          suppliers: [],
-          identifiers: []
-        });
+    const receipt: any = item.receiptId;
+    if (receipt) {
+      if (!group.latestReceipt || new Date(receipt.createdAt) > new Date(group.latestReceipt.date)) {
+        group.latestReceipt = { id: String(receipt._id), code: receipt.receiptCode, date: receipt.createdAt };
       }
-
-      const group = skuMap.get(variantIdStr)!;
-      const qty = item.trackingType === "quantity" ? (Number(item.quantity) || 1) : 1;
-
-      group.totalQuantity += qty;
-      if (item.status === "available") {
-        group.availableCount += qty;
-      } else if (item.status === "sold") {
-        group.soldCount += qty;
-      } else {
-        group.otherCount += qty;
-      }
-
-      const receipt: any = item.receiptId;
-      if (receipt) {
-        if (!group.latestReceipt || new Date(receipt.createdAt) > new Date(group.latestReceipt.date)) {
-          group.latestReceipt = { id: String(receipt._id), code: receipt.receiptCode, date: receipt.createdAt };
-        }
-        if (receipt.supplierId && !group.suppliers.some((s) => s.id === String(receipt.supplierId._id))) {
-          group.suppliers.push({ id: String(receipt.supplierId._id), name: receipt.supplierId.name });
-        }
-      }
-
-      if (item.identifier) {
-        group.identifiers.push({
-          id: String(item._id),
-          identifier: item.identifier,
-          status: item.status,
-          receiptCode: receipt ? receipt.receiptCode : undefined,
-          supplierName: receipt && receipt.supplierId ? receipt.supplierId.name : undefined
-        });
+      if (receipt.supplierId && !group.suppliers.some((s) => s.id === String(receipt.supplierId._id))) {
+        group.suppliers.push({ id: String(receipt.supplierId._id), name: receipt.supplierId.name });
       }
     }
 
-    const allInventoryGroups = Array.from(skuMap.values());
+    if (item.identifier) {
+      group.identifiers.push({
+        id: String(item._id),
+        identifier: item.identifier,
+        status: item.status,
+        receiptCode: receipt ? receipt.receiptCode : undefined,
+        supplierName: receipt && receipt.supplierId ? receipt.supplierId.name : undefined
+      });
+    }
+  }
 
-    // Thống kê nhanh
-    const totalSKUs = allInventoryGroups.length;
-    const totalStock = allInventoryGroups.reduce((acc, g) => acc + g.totalQuantity, 0);
-    const totalAvailable = allInventoryGroups.reduce((acc, g) => acc + g.availableCount, 0);
+  const allInventoryGroups = Array.from(skuMap.values());
+  const totalSKUs = allInventoryGroups.length;
+  const totalStock = allInventoryGroups.reduce((acc, g) => acc + g.totalQuantity, 0);
+  const totalAvailable = allInventoryGroups.reduce((acc, g) => acc + g.availableCount, 0);
+  const totalSold = allInventoryGroups.reduce((acc, g) => acc + g.soldCount, 0);
+  const totalOther = allInventoryGroups.reduce((acc, g) => acc + g.otherCount, 0);
+  const totalCostValue = allInventoryGroups.reduce((acc, g) => acc + g.totalCostValue, 0);
+
+  return {
+    allInventoryGroups,
+    stats: { totalSKUs, totalStock, totalAvailable, totalSold, totalOther, totalCostValue },
+    keyword,
+    status: validStatus,
+    parentCategory,
+    parentCategoryName,
+    parentCategories,
+    fromDate,
+    toDate
+  };
+};
+
+export const list = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const report = await buildInventoryReportData(req);
 
     // Phân trang
     const limitItems = 15;
@@ -252,7 +316,7 @@ export const list = async (req: Request, res: Response): Promise<void> => {
     if (req.query.page && parseInt(String(req.query.page)) > 0) {
       page = parseInt(String(req.query.page));
     }
-    const totalRecord = allInventoryGroups.length;
+    const totalRecord = report.allInventoryGroups.length;
     const totalPage = Math.ceil(totalRecord / limitItems) || 1;
     const skip = (page - 1) * limitItems;
 
@@ -264,21 +328,91 @@ export const list = async (req: Request, res: Response): Promise<void> => {
       limitItems
     };
 
-    const inventoryList = allInventoryGroups.slice(skip, skip + limitItems);
+    const inventoryList = report.allInventoryGroups.slice(skip, skip + limitItems);
+
+    const qs = new URLSearchParams();
+    if (report.keyword) qs.set("keyword", report.keyword);
+    if (report.status) qs.set("status", report.status);
+    if (report.parentCategory) qs.set("parentCategory", report.parentCategory);
+    if (report.fromDate) qs.set("fromDate", report.fromDate);
+    if (report.toDate) qs.set("toDate", report.toDate);
+    const printUrl = `/${pathAdmin}/inventory/print${qs.toString() ? `?${qs.toString()}` : ""}`;
 
     res.render("admin/pages/inventory-list", {
       pageTitle: "Danh sách tồn kho",
       inventoryList,
-      stats: { totalSKUs, totalStock, totalAvailable },
-      keyword,
-      status,
-      parentCategory,
-      parentCategories,
+      stats: report.stats,
+      keyword: report.keyword,
+      status: report.status,
+      parentCategory: report.parentCategory,
+      parentCategories: report.parentCategories,
+      fromDate: report.fromDate,
+      toDate: report.toDate,
+      printUrl,
       pagination
     });
   } catch (error) {
     console.error("Inventory list error:", error);
     res.redirect(`/${pathAdmin}/dashboard`);
+  }
+};
+
+// [GET] /admin/inventory/print - In báo cáo / phiếu nhập - xuất - tồn kho theo bộ lọc hiện tại
+export const printInventory = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const report = await buildInventoryReportData(req);
+    const statusLabels: Record<string, string> = {
+      "": "Tất cả trạng thái",
+      available: "Có sẵn (Nhập / Tồn kho)",
+      sold: "Đã bán (Xuất kho)",
+      warranty: "Đang bảo hành",
+      returned: "Hàng trả về",
+      damaged: "Hư hỏng",
+      liquidated: "Đã thanh lý"
+    };
+
+    let voucherTitle = "BÁO CÁO NHẬP - XUẤT - TỒN KHO";
+    if (report.status === "sold") voucherTitle = "PHIẾU BÁO CÁO XUẤT KHO THEO KỲ";
+    else if (report.status === "available") voucherTitle = "PHIẾU BÁO CÁO NHẬP - TỒN KHO THEO KỲ";
+
+    const fmtDate = (d: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "";
+      const [y, m, day] = d.split("-");
+      return `${day}/${m}/${y}`;
+    };
+
+    let periodLabel = "Toàn thời gian";
+    if (report.fromDate && report.toDate) {
+      periodLabel = `Từ ${fmtDate(report.fromDate)} đến ${fmtDate(report.toDate)}`;
+    } else if (report.fromDate) {
+      periodLabel = `Từ ngày ${fmtDate(report.fromDate)} đến nay`;
+    } else if (report.toDate) {
+      periodLabel = `Đến hết ngày ${fmtDate(report.toDate)}`;
+    }
+
+    const printedAt = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    }).format(new Date());
+
+    res.render("admin/pages/inventory-print", {
+      pageTitle: voucherTitle,
+      voucherTitle,
+      inventoryList: report.allInventoryGroups,
+      stats: report.stats,
+      periodLabel,
+      statusLabel: statusLabels[report.status] || "Tất cả trạng thái",
+      categoryLabel: report.parentCategoryName || "Tất cả danh mục",
+      keyword: report.keyword,
+      printedAt
+    });
+  } catch (error) {
+    console.error("Print inventory error:", error);
+    res.redirect(`/${pathAdmin}/inventory/list`);
   }
 };
 

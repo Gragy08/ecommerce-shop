@@ -605,4 +605,36 @@ document.addEventListener("DOMContentLoaded", () => {
       loadImeiModalData(variantId);
     });
   });
+
+  // ==========================================
+  // 3. CHỌN NHANH KHOẢNG NGÀY Ở TRANG TỒN KHO
+  // ==========================================
+  const invFilterForm = document.querySelector("#inventoryFilterForm");
+  const invFromDate = document.querySelector("#invFromDate");
+  const invToDate = document.querySelector("#invToDate");
+  if (invFilterForm && invFromDate && invToDate) {
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const fmtYmd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+    document.querySelectorAll("[data-inv-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const range = btn.getAttribute("data-inv-range");
+        const now = new Date();
+        let start = new Date(now);
+        const end = new Date(now);
+
+        if (range === "week") {
+          const day = now.getDay();
+          const diffToMonday = day === 0 ? 6 : day - 1;
+          start.setDate(now.getDate() - diffToMonday);
+        } else if (range === "month") {
+          start = new Date(now.getFullYear(), now.getMonth(), 1);
+        }
+
+        invFromDate.value = fmtYmd(start);
+        invToDate.value = fmtYmd(end);
+        invFilterForm.submit();
+      });
+    });
+  }
 });

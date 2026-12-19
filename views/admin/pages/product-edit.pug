@@ -105,7 +105,13 @@ block main
                 const existingVariants = !{JSON.stringify(productDetail.variants || [])};
           .col-md-12.col-lg-12
             .mb-3
-              label.form-label Danh sách biến thể
+              .d-flex.flex-wrap.justify-content-between.align-items-center.gap-2.mb-2
+                label.form-label.mb-0 Danh sách biến thể
+                .d-flex.flex-wrap.align-items-center.gap-2
+                  .form-check.form-switch.mb-0
+                    input#syncPriceToVariants.form-check-input(type="checkbox" checked)
+                    label.form-check-label.small(for="syncPriceToVariants") Đồng bộ giá sản phẩm xuống biến thể
+                  button#btnApplyPriceAllVariants.btn.btn-sm.btn-outline-secondary(type="button") Áp dụng giá chung cho tất cả
               .table-responsive-sm
                 table.table.mb-0(variant-table)
                   thead.table-light

@@ -2148,6 +2148,67 @@ if (buttonRenderVariant && typeof attributeList !== "undefined") {
 
   // Hiển thị ngay khung chọn thành phần lúc tải trang
   renderAttributeValuePickers();
+
+  // Tự động đồng bộ Giá kênh sỉ / Giá lẻ cũ / Giá lẻ mới từ ô giá sản phẩm xuống toàn bộ biến thể
+  const priceSyncPairs = [
+    { parentId: "priceWholeSale", variantAttr: "price-whole-sale" },
+    { parentId: "priceOld", variantAttr: "price-old" },
+    { parentId: "priceNew", variantAttr: "price-new" }
+  ];
+  const syncPriceSwitch = document.querySelector("#syncPriceToVariants");
+  const btnApplyPriceAll = document.querySelector("#btnApplyPriceAllVariants");
+
+  if (variantTable) {
+    // Đánh dấu sẵn các ô biến thể đang có giá riêng khác với giá cha (vd iPhone 256GB vs 512GB) để không vô tình ghi đè
+    priceSyncPairs.forEach(({ parentId, variantAttr }) => {
+      const parentEl = document.getElementById(parentId);
+      const parentVal = Number(parentEl?.value || 0);
+      variantTable.querySelectorAll(`tbody input[${variantAttr}]`).forEach((vInput) => {
+        const vVal = Number(vInput.value || 0);
+        if (vVal > 0 && parentVal > 0 && vVal !== parentVal) {
+          vInput.dataset.manualEdited = "true";
+        }
+      });
+    });
+
+    // Nếu người dùng tự gõ giá riêng cho 1 biến thể -> đánh dấu để giữ giá riêng đó
+    variantTable.addEventListener("input", (e) => {
+      const target = e.target;
+      if (target && target.matches("input[price-whole-sale], input[price-old], input[price-new]")) {
+        target.dataset.manualEdited = "true";
+      }
+    });
+
+    // Khi gõ giá vào ô của sản phẩm cha -> tự cập nhật đồng loạt các biến thể bên dưới
+    priceSyncPairs.forEach(({ parentId, variantAttr }) => {
+      const parentEl = document.getElementById(parentId);
+      if (!parentEl) return;
+      parentEl.addEventListener("input", () => {
+        if (syncPriceSwitch && !syncPriceSwitch.checked) return;
+        const val = parentEl.value;
+        variantTable.querySelectorAll(`tbody input[${variantAttr}]`).forEach((vInput) => {
+          if (vInput.dataset.manualEdited === "true") return;
+          vInput.value = val;
+        });
+      });
+    });
+
+    // Nút áp dụng giá chung ghi đè toàn bộ biến thể trong 1 lần bấm
+    btnApplyPriceAll?.addEventListener("click", () => {
+      priceSyncPairs.forEach(({ parentId, variantAttr }) => {
+        const parentEl = document.getElementById(parentId);
+        if (!parentEl) return;
+        const val = parentEl.value;
+        variantTable.querySelectorAll(`tbody input[${variantAttr}]`).forEach((vInput) => {
+          delete vInput.dataset.manualEdited;
+          vInput.value = val;
+        });
+      });
+      if (typeof notyf !== "undefined") {
+        notyf.success("Đã áp dụng giá chung cho toàn bộ biến thể!");
+      }
+    });
+  }
 }
 // End button-render-variant
 
