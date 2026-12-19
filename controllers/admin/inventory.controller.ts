@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import InventoryItem from "../../models/inventory-item.model";
 import Product from "../../models/product.model";
 import ProductVariant from "../../models/product-variant.model";
+import AttributeProduct from "../../models/attribute-product.model";
 import StockReceipt from "../../models/stock-receipt.model";
 import Supplier from "../../models/supplier.model";
 import CategoryProduct from "../../models/category-product.model";
@@ -529,14 +530,134 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
     const variantByTitle = new Map<string, any>();
     for (const v of activeVariants) {
       if (v.sku) variantBySku.set(String(v.sku).trim().toUpperCase(), v);
-      const attrs = Array.isArray(v.attributeValue)
+      const attrLabels = Array.isArray(v.attributeValue)
+        ? v.attributeValue.map((a: any) => a.label || a.value || "").filter(Boolean).join(" ")
+        : "";
+      const attrValues = Array.isArray(v.attributeValue)
         ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" ")
         : "";
-      const fullKey = normalizeKey(`${v.productId.name || ""} ${attrs}`);
-      if (fullKey && !variantByTitle.has(fullKey)) variantByTitle.set(fullKey, v);
-      const nameOnlyKey = normalizeKey(v.productId.name || "");
-      if (nameOnlyKey && !variantByTitle.has(nameOnlyKey)) variantByTitle.set(nameOnlyKey, v);
+      const fullLabelKey = normalizeKey(`${v.productId.name || ""} ${attrLabels}`);
+      if (fullLabelKey && !variantByTitle.has(fullLabelKey)) variantByTitle.set(fullLabelKey, v);
+      const fullValueKey = normalizeKey(`${v.productId.name || ""} ${attrValues}`);
+      if (fullValueKey && !variantByTitle.has(fullValueKey)) variantByTitle.set(fullValueKey, v);
+      if (!Array.isArray(v.attributeValue) || v.attributeValue.length === 0) {
+        const nameOnlyKey = normalizeKey(v.productId.name || "");
+        if (nameOnlyKey && !variantByTitle.has(nameOnlyKey)) variantByTitle.set(nameOnlyKey, v);
+      }
     }
+
+    // Nạp sẵn danh sách sản phẩm cha và thuộc tính Màu sắc để gom các màu vào chung 1 sản phẩm (biến thể)
+    const allProducts: any[] = await Product.find({ deleted: false })
+      .select("_id name sku inventoryType purchasePrice attributes variants status")
+      .lean();
+    const productByNameKey = new Map<string, any>();
+    for (const p of allProducts) {
+      const pk = normalizeKey(p.name || "");
+      if (pk && !productByNameKey.has(pk)) productByNameKey.set(pk, p);
+    }
+
+    let colorAttrDoc: any = await AttributeProduct.findOne({
+      deleted: false,
+      $or: [{ type: "color" }, { name: /màu/i }, { name: /color/i }]
+    });
+
+    const ensureColorAttribute = async () => {
+      if (!colorAttrDoc) {
+        colorAttrDoc = await AttributeProduct.create({
+          name: "Màu sắc",
+          type: "color",
+          options: [],
+          search: "mau sac",
+          deleted: false
+        });
+      }
+      return colorAttrDoc;
+    };
+
+    const parseModelAndColor = (rawModel: string, explicitColor: string): {
+      baseName: string;
+      colorLabel: string;
+      colorEnHint: string;
+    } => {
+      const cleanedModel = String(rawModel || "").replace(/\s*x\d+\s*$/i, "").trim();
+      let baseName = cleanedModel;
+      let rawColor = String(explicitColor || "").trim();
+
+      if (!rawColor) {
+        const mauMatch = cleanedModel.match(/^(.*?)\s+màu\s+(.+)$/i);
+        if (mauMatch && mauMatch[1].trim() && mauMatch[2].trim()) {
+          baseName = mauMatch[1].replace(/[-–—,|/]+$/, "").trim();
+          rawColor = mauMatch[2].trim();
+        }
+      }
+
+      if (!rawColor) {
+        return { baseName, colorLabel: "", colorEnHint: "" };
+      }
+
+      const parenMatch = rawColor.match(/\(([^)]+)\)/);
+      const colorEnHint = parenMatch ? parenMatch[1].trim() : "";
+      const viPart = rawColor.replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+      const chosenLabel = viPart || colorEnHint;
+      const colorLabel = chosenLabel
+        ? chosenLabel.charAt(0).toUpperCase() + chosenLabel.slice(1)
+        : "";
+      return { baseName, colorLabel, colorEnHint };
+    };
+
+    const findMatchingColorOption = (colorLabel: string, colorEnHint: string) => {
+      const options: any[] = Array.isArray(colorAttrDoc?.options) ? colorAttrDoc.options : [];
+      const normVi = normalizeKey(colorLabel);
+      const normEn = normalizeKey(colorEnHint);
+
+      // Ưu tiên khớp chính xác tên tiếng Việt
+      let opt = options.find((o) => normalizeKey(o.label) === normVi || normalizeKey(o.value) === normVi);
+      if (!opt && normEn) {
+        // Chỉ tái sử dụng theo từ tiếng Anh nếu màu đơn (tránh gom "Xanh da trời" và "Xanh" bị lẫn nếu 2 label khác nhau)
+        opt = options.find((o) => normalizeKey(o.value) === normEn && normalizeKey(o.label) === normVi);
+        if (!opt) {
+          opt = options.find((o) => normalizeKey(o.value) === normEn && !options.some((x) => normalizeKey(x.label) === normVi));
+        }
+      }
+      return opt || null;
+    };
+
+    const resolveOrCreateColorOption = async (colorLabel: string, colorEnHint: string) => {
+      const attr = await ensureColorAttribute();
+      const options: any[] = Array.isArray(attr.options) ? attr.options : [];
+      const normVi = normalizeKey(colorLabel);
+
+      // 1. Khớp chính xác label tiếng Việt
+      let opt = options.find((o) => normalizeKey(o.label) === normVi);
+      // 2. Hoặc khớp value khi tên màu đơn (vd "Đen (Black)" khớp sẵn { label: "Đen", value: "black" })
+      if (!opt && colorEnHint) {
+        const normEn = normalizeKey(colorEnHint);
+        const byVal = options.find((o) => normalizeKey(o.value) === normEn);
+        if (byVal && (normalizeKey(byVal.label) === normVi || normVi.length <= 4)) {
+          opt = byVal;
+        }
+      }
+
+      if (!opt) {
+        const baseValSlug =
+          slugify(colorLabel.replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
+          slugify(colorEnHint, { lower: true, strict: true }) ||
+          `color-${Date.now()}`;
+        let finalVal = baseValSlug;
+        if (options.some((o) => normalizeKey(o.value) === normalizeKey(finalVal))) {
+          finalVal = `${baseValSlug}-${options.length + 1}`;
+        }
+        opt = { label: colorLabel, value: finalVal };
+        attr.options.push(opt);
+        await attr.save();
+      }
+
+      return {
+        attrId: String(attr._id),
+        value: String(opt.value),
+        label: String(opt.label)
+      };
+    };
 
     const pickField = (row: Record<string, any>, aliases: string[]): string => {
       for (const key of Object.keys(row)) {
@@ -585,7 +706,10 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     >();
     const warnings: string[] = [];
-    const createdDrafts: { productId: string; name: string; sku: string; inventoryType: string }[] = [];
+    const createdDraftMap = new Map<
+      string,
+      { productId: string; name: string; sku: string; inventoryType: string; variantCount: number; variantLabels: string[] }
+    >();
     const seenImeisInFile = new Set<string>();
 
     for (let idx = 0; idx < parsedRows.length; idx++) {
@@ -593,6 +717,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       const rowNum = idx + 2;
       const rawSku = pickField(row, ["masku", "sku", "mavariant", "mabienthe"]);
       const rawName = pickField(row, ["model", "tenmodel", "sanpham", "tensanpham", "mathang", "tenhanghoa", "product", "name"]);
+      const rawColorCol = pickField(row, ["mausac", "mau", "color", "colour"]);
       const rawImeis = pickField(row, ["danhsachimei", "soimei", "imei", "serial", "identifiers"]);
       const rawQty = pickField(row, ["soluong", "quantity", "qty", "sl"]);
       const rawPrice = pickField(row, ["gianhap", "dongia", "purchaseprice", "price"]);
@@ -609,53 +734,90 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
 
       if (!rawSku && !rawName && !rawImeis) continue;
 
+      const cleanName = rawName.replace(/\s*x\d+\s*$/i, "").trim();
+      const parsedModel = parseModelAndColor(cleanName, rawColorCol);
+
       let matchedVariant: any = null;
       const cleanSku = rawSku.replace(/^'+/, "").trim().toUpperCase();
       if (cleanSku) {
         matchedVariant = variantBySku.get(cleanSku) || null;
       }
-      if (!matchedVariant && rawName) {
-        const cleanName = rawName.replace(/\s*x\d+\s*$/i, "").trim();
+      if (!matchedVariant && cleanName) {
         matchedVariant = variantByTitle.get(normalizeKey(cleanName)) || null;
+      }
+      if (!matchedVariant && parsedModel.baseName && parsedModel.colorLabel) {
+        matchedVariant =
+          variantByTitle.get(normalizeKey(`${parsedModel.baseName} ${parsedModel.colorLabel}`)) ||
+          (parsedModel.colorEnHint
+            ? variantByTitle.get(normalizeKey(`${parsedModel.baseName} ${parsedModel.colorEnHint}`))
+            : null) ||
+          null;
+        if (!matchedVariant) {
+          const existingColorOpt = findMatchingColorOption(parsedModel.colorLabel, parsedModel.colorEnHint);
+          if (existingColorOpt) {
+            matchedVariant =
+              variantByTitle.get(normalizeKey(`${parsedModel.baseName} ${existingColorOpt.label}`)) ||
+              variantByTitle.get(normalizeKey(`${parsedModel.baseName} ${existingColorOpt.value}`)) ||
+              null;
+          }
+        }
       }
 
       const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
 
-      // Hướng B: Tự động tạo sản phẩm nháp (status: "inactive") + ProductVariant cho SKU/Model chưa có
-      if (!matchedVariant && autoCreateDraft && (cleanSku || rawName)) {
-        const draftName = (rawName || cleanSku).replace(/\s*x\d+\s*$/i, "").trim();
+      // Hướng B: Tự động tạo sản phẩm cha nháp (status: "inactive") + gom các màu thành ProductVariant chung 1 sản phẩm
+      if (!matchedVariant && autoCreateDraft && (cleanSku || cleanName)) {
+        const parentName = parsedModel.colorLabel ? parsedModel.baseName : (cleanName || cleanSku);
         const inferredType: "imei" | "quantity" = rawImeis.trim() ? "imei" : "quantity";
-        const baseSlug = slugify(draftName, { lower: true, strict: true }) || `sp-${Date.now()}`;
-        const existingSlug = await Product.exists({ slug: baseSlug });
-        const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
-        const searchStr = slugify(draftName, { replacement: " ", lower: true });
 
-        let finalSku = cleanSku || buildSmartAutoSku(draftName);
+        const variantAttrValue: { attrId: string; value: string; label: string }[] = [];
+        if (parsedModel.colorLabel) {
+          const colorOpt = await resolveOrCreateColorOption(parsedModel.colorLabel, parsedModel.colorEnHint);
+          variantAttrValue.push(colorOpt);
+        }
+
+        let finalSku = cleanSku || buildSmartAutoSku(cleanName || parentName);
         if (await ProductVariant.exists({ sku: finalSku })) {
           finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
         }
 
-        const newDraftProduct: any = await Product.create({
-          name: draftName,
-          slug: finalSlug,
-          search: searchStr,
-          sku: finalSku,
-          status: "inactive", // Tạm ẩn — không hiện lên storefront cho tới khi bổ sung ảnh & giá bán
-          inventoryType: inferredType,
-          purchasePrice: parsedPrice,
-          priceOld: 0,
-          priceNew: 0,
-          priceWholeSale: 0,
-          stock: 0,
-          images: [],
-          variants: [],
-          deleted: false
-        });
+        const parentKey = normalizeKey(parentName);
+        let parentProduct: any = productByNameKey.get(parentKey) || null;
+
+        if (!parentProduct) {
+          const baseSlug =
+            slugify(parentName.replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
+            `sp-${Date.now()}`;
+          const existingSlug = await Product.exists({ slug: baseSlug });
+          const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
+          const searchStr = slugify(parentName, { replacement: " ", lower: true });
+          const parentSku = buildSmartAutoSku(parentName);
+
+          const createdProd: any = await Product.create({
+            name: parentName,
+            slug: finalSlug,
+            search: searchStr,
+            sku: parentSku,
+            status: "inactive", // Tạm ẩn — không hiện lên storefront cho tới khi bổ sung ảnh & giá bán
+            inventoryType: inferredType,
+            purchasePrice: parsedPrice,
+            priceOld: 0,
+            priceNew: 0,
+            priceWholeSale: 0,
+            stock: 0,
+            images: [],
+            attributes: variantAttrValue.length > 0 ? [variantAttrValue[0].attrId] : [],
+            variants: [],
+            deleted: false
+          });
+          parentProduct = createdProd.toObject();
+          productByNameKey.set(parentKey, parentProduct);
+        }
 
         const newDraftVariant: any = await ProductVariant.create({
-          productId: newDraftProduct._id,
+          productId: parentProduct._id,
           sku: finalSku,
-          attributeValue: [],
+          attributeValue: variantAttrValue,
           purchasePrice: parsedPrice,
           priceOld: 0,
           priceNew: 0,
@@ -664,18 +826,66 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
           status: "active"
         });
 
+        // Gắn biến thể mới vào mảng Product.variants & Product.attributes để hiển thị chuẩn ở trang Sửa sản phẩm
+        if (variantAttrValue.length > 0) {
+          const attrId = variantAttrValue[0].attrId;
+          const currentAttrs: string[] = Array.isArray(parentProduct.attributes)
+            ? parentProduct.attributes.map(String)
+            : [];
+          if (!currentAttrs.includes(attrId)) currentAttrs.push(attrId);
+
+          const variantSummary = {
+            variantId: newDraftVariant._id,
+            sku: finalSku,
+            attributeValue: variantAttrValue,
+            priceOld: 0,
+            priceNew: 0,
+            priceWholeSale: 0,
+            purchasePrice: parsedPrice,
+            stock: 0,
+            status: true
+          };
+
+          await Product.updateOne(
+            { _id: parentProduct._id },
+            {
+              $set: { attributes: currentAttrs },
+              $push: { variants: variantSummary }
+            }
+          );
+          parentProduct.attributes = currentAttrs;
+          parentProduct.variants = [...(Array.isArray(parentProduct.variants) ? parentProduct.variants : []), variantSummary];
+        }
+
         matchedVariant = {
           ...newDraftVariant.toObject(),
-          productId: newDraftProduct.toObject()
+          productId: parentProduct
         };
+
         variantBySku.set(finalSku.toUpperCase(), matchedVariant);
-        variantByTitle.set(normalizeKey(draftName), matchedVariant);
-        createdDrafts.push({
-          productId: String(newDraftProduct._id),
-          name: draftName,
-          sku: finalSku,
-          inventoryType: inferredType
-        });
+        if (cleanName) variantByTitle.set(normalizeKey(cleanName), matchedVariant);
+        if (variantAttrValue.length > 0) {
+          variantByTitle.set(normalizeKey(`${parentName} ${variantAttrValue[0].label}`), matchedVariant);
+          variantByTitle.set(normalizeKey(`${parentName} ${variantAttrValue[0].value}`), matchedVariant);
+        } else {
+          variantByTitle.set(normalizeKey(parentName), matchedVariant);
+        }
+
+        const pidStr = String(parentProduct._id);
+        const existingDraftEntry = createdDraftMap.get(pidStr);
+        if (existingDraftEntry) {
+          existingDraftEntry.variantCount += 1;
+          if (variantAttrValue[0]?.label) existingDraftEntry.variantLabels.push(variantAttrValue[0].label);
+        } else {
+          createdDraftMap.set(pidStr, {
+            productId: pidStr,
+            name: parentName,
+            sku: parentProduct.sku || finalSku,
+            inventoryType: inferredType,
+            variantCount: 1,
+            variantLabels: variantAttrValue[0]?.label ? [variantAttrValue[0].label] : []
+          });
+        }
       }
 
       if (!matchedVariant) {
@@ -724,10 +934,11 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     }
 
+    const createdDrafts = Array.from(createdDraftMap.values());
     if (createdDrafts.length > 0) {
       await logAdminAction(
         req as any,
-        `Import CSV nhập kho: tự động tạo ${createdDrafts.length} sản phẩm nháp (Tạm ẩn): ${createdDrafts.map((d) => `${d.name} [${d.sku}]`).join(", ")}`
+        `Import file nhập kho: tự động tạo ${createdDrafts.length} sản phẩm nháp (Tạm ẩn): ${createdDrafts.map((d) => `${d.name} (${d.variantCount} biến thể)`).join(", ")}`
       );
     }
 
@@ -752,7 +963,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
         const v = g.variant;
         const trackingType = v.productId?.inventoryType || "quantity";
         const labels = Array.isArray(v.attributeValue)
-          ? v.attributeValue.map((a: any) => a.value || a.label || "").filter(Boolean).join(" - ")
+          ? v.attributeValue.map((a: any) => a.label || a.value || "").filter(Boolean).join(" - ")
           : "";
         return {
           variantId: String(v._id),

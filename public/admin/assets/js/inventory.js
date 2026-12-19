@@ -379,9 +379,14 @@ document.addEventListener("DOMContentLoaded", () => {
           const drafts = Array.isArray(data.createdDrafts) ? data.createdDrafts : [];
           const draftHtml = drafts.length > 0
             ? `<div class="mt-2 pt-2 border-top">
-                <div class="fw-semibold text-primary">Đã tự động tạo ${drafts.length} sản phẩm nháp (trạng thái Tạm ẩn — chưa hiện lên Web):</div>
+                <div class="fw-semibold text-primary">Đã tự động tạo ${drafts.length} sản phẩm nháp (trạng thái Tạm dừng — chưa hiện lên Web):</div>
                 <ul class="mb-0 mt-1 ps-3">
-                  ${drafts.map((d) => `<li><strong>${d.name}</strong> (<code>${d.sku}</code>) — <a href="/${pathAdmin}/product/edit/${d.productId}" target="_blank" class="text-decoration-underline">Bổ sung ảnh & giá bán</a></li>`).join("")}
+                  ${drafts.map((d) => {
+                    const varInfo = Array.isArray(d.variantLabels) && d.variantLabels.length > 0
+                      ? ` (${d.variantLabels.length} biến thể: ${d.variantLabels.join(", ")})`
+                      : ` (<code>${d.sku}</code>)`;
+                    return `<li><strong>${d.name}</strong>${varInfo} — <a href="/${pathAdmin}/product/edit/${d.productId}" target="_blank" class="text-decoration-underline">Bổ sung ảnh & giá bán</a></li>`;
+                  }).join("")}
                 </ul>
               </div>`
             : "";
