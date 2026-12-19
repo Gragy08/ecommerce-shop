@@ -1,25 +1,75 @@
 extends ../layouts/default.pug
 
 block main
+  style#dynamicPageStyle
   style.
+    .k80-paper {
+      max-width: 310px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #000;
+    }
+    .k80-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .k80-label {
+      white-space: nowrap;
+    }
+    .k80-val {
+      white-space: nowrap;
+      text-align: right;
+    }
+    .k80-divider {
+      border-bottom: 1px dashed #000;
+      margin: 6px 0;
+    }
     @media print {
-      .startbar, .topbar, .footer, .no-print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        color: #000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .startbar, .startbar-overlay, .topbar, .footer, .no-print {
         display: none !important;
       }
-      .page-wrapper, .page-content, .container-fluid {
+      .page-wrapper, .page-content, .container-xxl, .container-fluid, .row {
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
+        max-width: 100% !important;
+        min-height: 0 !important;
       }
       body[data-print-mode="k80"] #printAreaA4 {
         display: none !important;
       }
       body[data-print-mode="k80"] #printAreaK80 {
         display: block !important;
-        width: 78mm !important;
+        width: 72mm !important;
+        max-width: 72mm !important;
         margin: 0 auto !important;
-        box-shadow: none !important;
+        padding: 0 !important;
+        flex: none !important;
+      }
+      body[data-print-mode="k80"] #printAreaK80 .k80-paper {
+        width: 72mm !important;
+        max-width: 72mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
         border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        font-size: 11.5px !important;
+        color: #000 !important;
+      }
+      body[data-print-mode="k80"] #printAreaK80 .k80-paper .card-body {
+        padding: 2mm 1.5mm !important;
       }
       body[data-print-mode="a4"] #printAreaK80 {
         display: none !important;
@@ -27,6 +77,11 @@ block main
       body[data-print-mode="a4"] #printAreaA4 {
         display: block !important;
         width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        flex: none !important;
+      }
+      body[data-print-mode="a4"] #printAreaA4 .card {
         box-shadow: none !important;
         border: none !important;
       }
@@ -240,28 +295,30 @@ block main
                 strong Người lập phiếu
                 .text-muted.small (Ký và ghi rõ họ tên)
 
-    // Khổ nhiệt K80 bên phải
+    // Khổ nhiệt K80 bên phải (chuẩn khổ in nhiệt 72mm trên giấy K80 - BIXOLON SRP-330II)
     .col-lg-4#printAreaK80
-      .card.border.mx-auto(style="max-width: 320px; font-family: monospace; font-size: 13px;")
+      .card.border.mx-auto.k80-paper
         .card-body.p-3
-          .text-center.border-bottom.pb-2.mb-2
-            .fw-bold.fs-16 Cửa Hàng Tỷ Phú Quý
-            div 509 Nguyễn Trung Trực, Rạch Giá
-            div SĐT: 0982.887.761
-            .fw-bold.mt-2
+          .text-center.pb-1
+            .fw-bold(style="font-size: 14px; text-transform: uppercase;") Cửa Hàng Tỷ Phú Quý
+            div(style="font-size: 11px;") 509 Nguyễn Trung Trực, Rạch Giá
+            div(style="font-size: 11px;") SĐT: 0982.887.761
+            .fw-bold.mt-2(style="font-size: 13px;")
               if order.orderType === 'wholesale'
                 | PHIẾU XUẤT KHO BÁN SỈ
               else
                 | HÓA ĐƠN BÁN HÀNG
-            div Mã: #{order.code}
+            div Mã: <strong>#{order.code}</strong>
             if order.orderType === 'wholesale'
-              div [ĐƠN SỈ ĐẠI LÝ]
-            div Ngày: #{order.createdAtFormat}
+              div.fw-bold [ĐƠN SỈ ĐẠI LÝ]
+            div(style="font-size: 11px;") Ngày: #{order.createdAtFormat}
 
-          .border-bottom.pb-2.mb-2
+          .k80-divider
+
+          div(style="font-size: 11.5px;")
             if order.orderType === 'wholesale'
               if order.storeName
-                div.fw-bold Cửa hàng: #{order.storeName}
+                div.fw-bold Đại lý: #{order.storeName}
               div Đại diện: #{order.fullName}
               if order.phone
                 div SĐT: #{order.phone}
@@ -276,77 +333,104 @@ block main
             if order.cashierName
               div Thu ngân: #{order.cashierName}
 
-          .border-bottom.pb-2.mb-2
+          .k80-divider
+
+          div
             each item in order.items
               .mb-2
-                .fw-bold #{item.name}
+                .fw-bold(style="font-size: 12px;") #{item.name}
                 if item.variant && item.variant.length > 0
-                  .small.text-muted #{item.variant.join(' | ')}
+                  div(style="font-size: 10.5px;") #{item.variant.join(' | ')}
                 if item.identifiers && item.identifiers.length > 0
-                  .small IMEI: #{item.identifiers.join(', ')}
-                .d-flex.justify-content-between
-                  span #{item.quantity} x #{(item.price || 0).toLocaleString('vi-VN')}
-                  strong #{((item.price || 0) * (item.quantity || 1) - (item.discount || 0)).toLocaleString('vi-VN')} đ
+                  div(style="font-size: 10.5px; word-break: break-all;") IMEI: #{item.identifiers.join(', ')}
+                .k80-row(style="font-size: 11.5px;")
+                  span.k80-label #{item.quantity} x #{(item.price || 0).toLocaleString('vi-VN')}đ
+                  strong.k80-val #{((item.price || 0) * (item.quantity || 1) - (item.discount || 0)).toLocaleString('vi-VN')}đ
 
-          .mb-2
-            .d-flex.justify-content-between
-              span Tạm tính:
-              span #{(order.subTotal || 0).toLocaleString('vi-VN')} đ
+          .k80-divider
+
+          .mb-1(style="font-size: 11.5px;")
+            .k80-row
+              span.k80-label Tạm tính:
+              span.k80-val #{(order.subTotal || 0).toLocaleString('vi-VN')}đ
             if order.discount > 0
-              .d-flex.justify-content-between
-                span Giảm giá:
-                span -#{order.discount.toLocaleString('vi-VN')} đ
-            .d-flex.justify-content-between.fw-bold.fs-14.border-top.pt-1.mt-1
-              span TỔNG CỘNG:
-              span #{(order.total || 0).toLocaleString('vi-VN')} đ
+              .k80-row
+                span.k80-label Giảm giá:
+                span.k80-val -#{order.discount.toLocaleString('vi-VN')}đ
+            if order.pointDiscount > 0
+              .k80-row
+                span.k80-label Giảm điểm:
+                span.k80-val -#{order.pointDiscount.toLocaleString('vi-VN')}đ
+            if order.shipping && order.shipping.fee > 0
+              .k80-row
+                span.k80-label Phí vận chuyển:
+                span.k80-val +#{order.shipping.fee.toLocaleString('vi-VN')}đ
+            .k80-divider
+            .k80-row.fw-bold(style="font-size: 13px;")
+              span.k80-label TỔNG CỘNG:
+              span.k80-val #{(order.total || 0).toLocaleString('vi-VN')}đ
+
             if order.paymentMethod === "installment" && order.installmentInfo
               - const provNameK80 = order.installmentInfo.provider === 'home_credit' ? 'Home Credit' : order.installmentInfo.provider === 'mirae_asset' ? 'Mirae Asset' : 'HD Saison';
-              .border-top.pt-1.mt-1.small
-                .d-flex.justify-content-between
-                  span Trả góp:
-                  strong #{provNameK80} (#{order.installmentInfo.termMonths || 6}T)
+              .k80-divider
+              div(style="font-size: 11px;")
+                .k80-row
+                  span.k80-label Trả góp:
+                  strong.k80-val #{provNameK80} (#{order.installmentInfo.termMonths || 6}T)
                 if order.installmentInfo.contractCode
-                  .d-flex.justify-content-between
-                    span Mã HĐ:
-                    span #{order.installmentInfo.contractCode}
-                .d-flex.justify-content-between
-                  span Trả trước:
-                  span #{(order.installmentInfo.downPayment || 0).toLocaleString('vi-VN')} đ
-                .d-flex.justify-content-between
-                  span Khoản vay:
-                  strong #{(order.installmentInfo.loanAmount || 0).toLocaleString('vi-VN')} đ
+                  .k80-row
+                    span.k80-label Mã HĐ:
+                    span.k80-val #{order.installmentInfo.contractCode}
+                .k80-row
+                  span.k80-label Trả trước:
+                  span.k80-val #{(order.installmentInfo.downPayment || 0).toLocaleString('vi-VN')}đ
+                .k80-row
+                  span.k80-label Khoản vay:
+                  strong.k80-val #{(order.installmentInfo.loanAmount || 0).toLocaleString('vi-VN')}đ
             else if order.orderType === "wholesale" || order.paymentMethod === "debt" || order.paidAmount > 0 || order.remainingDebt > 0
-              .border-top.pt-1.mt-1.small
-                .d-flex.justify-content-between
-                  span Đã thanh toán:
-                  strong #{(order.paidAmount || 0).toLocaleString('vi-VN')} đ
+              .k80-divider
+              div(style="font-size: 11.5px;")
+                .k80-row
+                  span.k80-label Đã thanh toán:
+                  strong.k80-val #{(order.paidAmount || 0).toLocaleString('vi-VN')}đ
                 if order.remainingDebt > 0
-                  .d-flex.justify-content-between
-                    span Còn nợ:
-                    strong #{(order.remainingDebt || 0).toLocaleString('vi-VN')} đ
+                  .k80-row
+                    span.k80-label Còn nợ:
+                    strong.k80-val #{(order.remainingDebt || 0).toLocaleString('vi-VN')}đ
                 else
-                  .d-flex.justify-content-between
-                    span Còn nợ:
-                    strong 0 đ (Đủ)
+                  .k80-row
+                    span.k80-label Còn nợ:
+                    strong.k80-val 0đ (Đủ)
             else if order.paymentMethod === "money" && order.paidAmount > 0
-              .d-flex.justify-content-between.small
-                span Khách đưa:
-                span #{(order.paidAmount || 0).toLocaleString('vi-VN')} đ
+              .k80-row(style="font-size: 11px;")
+                span.k80-label Khách đưa:
+                span.k80-val #{(order.paidAmount || 0).toLocaleString('vi-VN')}đ
               if order.changeAmount > 0
-                .d-flex.justify-content-between.small
-                  span Tiền thừa:
-                  span #{(order.changeAmount || 0).toLocaleString('vi-VN')} đ
+                .k80-row(style="font-size: 11px;")
+                  span.k80-label Tiền thừa:
+                  span.k80-val #{(order.changeAmount || 0).toLocaleString('vi-VN')}đ
 
-          if order.orderType === 'wholesale'
-            .text-center.border-top.pt-2.mt-2.small
+          .k80-divider
+          .text-center.pt-1(style="font-size: 11px;")
+            if order.orderType === 'wholesale'
               div.fst-italic Cảm ơn Quý Đại lý đã hợp tác!
-          else
-            .text-center.border-top.pt-2.mt-2.small
+            else
               div Cảm ơn Quý khách & Hẹn gặp lại!
 
   script.
+    function applyPagePrintSize(mode) {
+      const styleEl = document.getElementById('dynamicPageStyle');
+      if (!styleEl) return;
+      if (mode === 'k80') {
+        styleEl.textContent = '@page { size: 80mm auto; margin: 0mm; }';
+      } else {
+        styleEl.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+      }
+    }
     function printInvoiceMode(mode) {
       document.body.setAttribute('data-print-mode', mode);
+      applyPagePrintSize(mode);
       window.print();
     }
     document.body.setAttribute('data-print-mode', 'k80');
+    applyPagePrintSize('k80');
