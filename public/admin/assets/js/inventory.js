@@ -166,6 +166,12 @@ document.addEventListener("DOMContentLoaded", () => {
       quantity.value = 1;
     }
 
+    if (variant.draftMeta) {
+      line.dataset.draftMeta = JSON.stringify(variant.draftMeta);
+    } else {
+      delete line.dataset.draftMeta;
+    }
+
     if (variant.defaultPrice) {
       price.value = variant.defaultPrice;
     }
@@ -231,6 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     searchInput?.addEventListener("input", () => {
       idInput.value = "";
+      delete line.dataset.draftMeta;
       activeLine = line;
       activeInput = searchInput;
       renderSuggestions(filterVariants(searchInput.value));
@@ -348,9 +355,12 @@ document.addEventListener("DOMContentLoaded", () => {
               labels: "",
               fullTitle: lineData.fullTitle,
               trackingType: lineData.trackingType,
-              defaultPrice: lineData.purchasePrice
+              defaultPrice: lineData.purchasePrice,
+              draftMeta: lineData.draftMeta || null
             };
-            variantList.push(variantObj);
+            if (!lineData.isPendingDraft) {
+              variantList.push(variantObj);
+            }
           }
           selectVariantForLine(row, variantObj);
 
@@ -376,16 +386,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (csvImportFeedback) {
           const hasWarn = Array.isArray(data.warnings) && data.warnings.length > 0;
-          const drafts = Array.isArray(data.createdDrafts) ? data.createdDrafts : [];
-          const draftHtml = drafts.length > 0
+          const pendingDrafts = Array.isArray(data.pendingDrafts) ? data.pendingDrafts : [];
+          const draftHtml = pendingDrafts.length > 0
             ? `<div class="mt-2 pt-2 border-top">
-                <div class="fw-semibold text-primary">Đã tự động tạo ${drafts.length} sản phẩm nháp (trạng thái Tạm dừng — chưa hiện lên Web):</div>
+                <div class="fw-semibold text-primary">Sẽ tự động tạo ${pendingDrafts.length} sản phẩm nháp (trạng thái Tạm dừng) khi bạn nhấn "Tạo mới":</div>
                 <ul class="mb-0 mt-1 ps-3">
-                  ${drafts.map((d) => {
+                  ${pendingDrafts.map((d) => {
                     const varInfo = Array.isArray(d.variantLabels) && d.variantLabels.length > 0
                       ? ` (${d.variantLabels.length} biến thể: ${d.variantLabels.join(", ")})`
                       : ` (<code>${d.sku}</code>)`;
-                    return `<li><strong>${d.name}</strong>${varInfo} — <a href="/${pathAdmin}/product/edit/${d.productId}" target="_blank" class="text-decoration-underline">Bổ sung ảnh & giá bán</a></li>`;
+                    return `<li><strong>${d.name}</strong>${varInfo}</li>`;
                   }).join("")}
                 </ul>
               </div>`
@@ -449,11 +459,19 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
+      let draftMeta;
+      if (row.dataset.draftMeta) {
+        try {
+          draftMeta = JSON.parse(row.dataset.draftMeta);
+        } catch (_e) {}
+      }
+
       lines.push({
         variantId,
         quantity,
         purchasePrice,
-        identifiers: isImei ? identifiers : undefined
+        identifiers: isImei ? identifiers : undefined,
+        draftMeta
       });
     }
 

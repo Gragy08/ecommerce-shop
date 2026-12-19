@@ -17,12 +17,41 @@ import Papa from "papaparse";
 import { Parser } from "json2csv";
 import { isXlsxBuffer, parseXlsxRows } from "../../helpers/xlsx.helper";
 
+interface DraftLineMeta {
+  parentName: string;
+  colorLabel?: string;
+  colorEnHint?: string;
+  sku?: string;
+  inventoryType?: "imei" | "quantity";
+}
+
 interface ReceiptLineInput {
   variantId: string;
   quantity?: number | string;
   identifiers?: string[] | string;
   purchasePrice?: number | string;
+  draftMeta?: DraftLineMeta;
 }
+
+const normalizeLookupKey = (s: string): string =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+const buildSmartAutoSku = (name: string): string => {
+  const cleaned = String(name || "")
+    .replace(/đtdđ|dtdđ|điện thoại di động|màu/gi, " ")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/\s+/g, " ")
+    .trim();
+  const slug = slugify(cleaned || name, { replacement: "-", lower: false, strict: true }).toUpperCase();
+  return (slug || `SP-${Date.now()}`).slice(0, 48).replace(/-+$/, "");
+};
 
 const normalizeIdentifiers = (value: unknown): string[] => {
   const values = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\n,;]+/) : [];
@@ -517,14 +546,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       .lean();
     const activeVariants = allVariants.filter((v) => v.productId && !v.productId.deleted);
 
-    const normalizeKey = (s: string) =>
-      String(s || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/đ/g, "d")
-        .replace(/Đ/g, "d")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
+    const normalizeKey = normalizeLookupKey;
 
     const variantBySku = new Map<string, any>();
     const variantByTitle = new Map<string, any>();
@@ -546,33 +568,11 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     }
 
-    // Nạp sẵn danh sách sản phẩm cha và thuộc tính Màu sắc để gom các màu vào chung 1 sản phẩm (biến thể)
-    const allProducts: any[] = await Product.find({ deleted: false })
-      .select("_id name sku inventoryType purchasePrice attributes variants status")
-      .lean();
-    const productByNameKey = new Map<string, any>();
-    for (const p of allProducts) {
-      const pk = normalizeKey(p.name || "");
-      if (pk && !productByNameKey.has(pk)) productByNameKey.set(pk, p);
-    }
-
-    let colorAttrDoc: any = await AttributeProduct.findOne({
+    // Chỉ đọc (read-only) thuộc tính Màu sắc để preview tên màu khớp — KHÔNG ghi DB cho tới khi bấm "Tạo mới"
+    const colorAttrDoc: any = await AttributeProduct.findOne({
       deleted: false,
       $or: [{ type: "color" }, { name: /màu/i }, { name: /color/i }]
-    });
-
-    const ensureColorAttribute = async () => {
-      if (!colorAttrDoc) {
-        colorAttrDoc = await AttributeProduct.create({
-          name: "Màu sắc",
-          type: "color",
-          options: [],
-          search: "mau sac",
-          deleted: false
-        });
-      }
-      return colorAttrDoc;
-    };
+    }).lean();
 
     const parseModelAndColor = (rawModel: string, explicitColor: string): {
       baseName: string;
@@ -609,54 +609,11 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       const options: any[] = Array.isArray(colorAttrDoc?.options) ? colorAttrDoc.options : [];
       const normVi = normalizeKey(colorLabel);
       const normEn = normalizeKey(colorEnHint);
-
-      // Ưu tiên khớp chính xác tên tiếng Việt
       let opt = options.find((o) => normalizeKey(o.label) === normVi || normalizeKey(o.value) === normVi);
       if (!opt && normEn) {
-        // Chỉ tái sử dụng theo từ tiếng Anh nếu màu đơn (tránh gom "Xanh da trời" và "Xanh" bị lẫn nếu 2 label khác nhau)
-        opt = options.find((o) => normalizeKey(o.value) === normEn && normalizeKey(o.label) === normVi);
-        if (!opt) {
-          opt = options.find((o) => normalizeKey(o.value) === normEn && !options.some((x) => normalizeKey(x.label) === normVi));
-        }
+        opt = options.find((o) => normalizeKey(o.value) === normEn);
       }
       return opt || null;
-    };
-
-    const resolveOrCreateColorOption = async (colorLabel: string, colorEnHint: string) => {
-      const attr = await ensureColorAttribute();
-      const options: any[] = Array.isArray(attr.options) ? attr.options : [];
-      const normVi = normalizeKey(colorLabel);
-
-      // 1. Khớp chính xác label tiếng Việt
-      let opt = options.find((o) => normalizeKey(o.label) === normVi);
-      // 2. Hoặc khớp value khi tên màu đơn (vd "Đen (Black)" khớp sẵn { label: "Đen", value: "black" })
-      if (!opt && colorEnHint) {
-        const normEn = normalizeKey(colorEnHint);
-        const byVal = options.find((o) => normalizeKey(o.value) === normEn);
-        if (byVal && (normalizeKey(byVal.label) === normVi || normVi.length <= 4)) {
-          opt = byVal;
-        }
-      }
-
-      if (!opt) {
-        const baseValSlug =
-          slugify(colorLabel.replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
-          slugify(colorEnHint, { lower: true, strict: true }) ||
-          `color-${Date.now()}`;
-        let finalVal = baseValSlug;
-        if (options.some((o) => normalizeKey(o.value) === normalizeKey(finalVal))) {
-          finalVal = `${baseValSlug}-${options.length + 1}`;
-        }
-        opt = { label: colorLabel, value: finalVal };
-        attr.options.push(opt);
-        await attr.save();
-      }
-
-      return {
-        attrId: String(attr._id),
-        value: String(opt.value),
-        label: String(opt.label)
-      };
     };
 
     const pickField = (row: Record<string, any>, aliases: string[]): string => {
@@ -671,17 +628,6 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
         }
       }
       return "";
-    };
-
-    const buildSmartAutoSku = (name: string): string => {
-      const cleaned = String(name || "")
-        .replace(/đtdđ|dtdđ|điện thoại di động|màu/gi, " ")
-        .replace(/đ/g, "d")
-        .replace(/Đ/g, "D")
-        .replace(/\s+/g, " ")
-        .trim();
-      const slug = slugify(cleaned || name, { replacement: "-", lower: false, strict: true }).toUpperCase();
-      return (slug || `SP-${Date.now()}`).slice(0, 48).replace(/-+$/, "");
     };
 
     // Tìm nhanh danh sách nhà cung cấp để gợi ý tự chọn nếu file CSV có cột Nhà phân phối
@@ -706,9 +652,9 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     >();
     const warnings: string[] = [];
-    const createdDraftMap = new Map<
+    const pendingDraftMap = new Map<
       string,
-      { productId: string; name: string; sku: string; inventoryType: string; variantCount: number; variantLabels: string[] }
+      { name: string; sku: string; inventoryType: string; variantCount: number; variantLabels: string[] }
     >();
     const seenImeisInFile = new Set<string>();
 
@@ -765,125 +711,71 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
 
       const parsedPrice = Number(String(rawPrice).replace(/[^0-9.]/g, "")) || 0;
 
-      // Hướng B: Tự động tạo sản phẩm cha nháp (status: "inactive") + gom các màu thành ProductVariant chung 1 sản phẩm
+      // Hướng B (Preview sạch — CHƯA ghi DB): chỉ tạo dòng nháp tạm trên bảng,
+      // chỉ khi người dùng nhấn "Tạo mới" phiếu nhập kho mới thực sự tạo sản phẩm nháp trong MongoDB!
       if (!matchedVariant && autoCreateDraft && (cleanSku || cleanName)) {
         const parentName = parsedModel.colorLabel ? parsedModel.baseName : (cleanName || cleanSku);
         const inferredType: "imei" | "quantity" = rawImeis.trim() ? "imei" : "quantity";
+        const matchedColorOpt = parsedModel.colorLabel
+          ? findMatchingColorOption(parsedModel.colorLabel, parsedModel.colorEnHint)
+          : null;
+        const displayColorLabel = matchedColorOpt ? String(matchedColorOpt.label) : parsedModel.colorLabel;
+        const displayColorVal = matchedColorOpt
+          ? String(matchedColorOpt.value)
+          : (parsedModel.colorEnHint || parsedModel.colorLabel);
+        const finalSku = cleanSku || buildSmartAutoSku(cleanName || parentName);
+        const virtualId = `draft::${normalizeKey(parentName)}::${normalizeKey(displayColorVal || finalSku)}`;
 
-        const variantAttrValue: { attrId: string; value: string; label: string }[] = [];
-        if (parsedModel.colorLabel) {
-          const colorOpt = await resolveOrCreateColorOption(parsedModel.colorLabel, parsedModel.colorEnHint);
-          variantAttrValue.push(colorOpt);
-        }
-
-        let finalSku = cleanSku || buildSmartAutoSku(cleanName || parentName);
-        if (await ProductVariant.exists({ sku: finalSku })) {
-          finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
-        }
-
-        const parentKey = normalizeKey(parentName);
-        let parentProduct: any = productByNameKey.get(parentKey) || null;
-
-        if (!parentProduct) {
-          const baseSlug =
-            slugify(parentName.replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
-            `sp-${Date.now()}`;
-          const existingSlug = await Product.exists({ slug: baseSlug });
-          const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
-          const searchStr = slugify(parentName, { replacement: " ", lower: true });
-          const parentSku = buildSmartAutoSku(parentName);
-
-          const createdProd: any = await Product.create({
-            name: parentName,
-            slug: finalSlug,
-            search: searchStr,
-            sku: parentSku,
-            status: "inactive", // Tạm ẩn — không hiện lên storefront cho tới khi bổ sung ảnh & giá bán
-            inventoryType: inferredType,
-            purchasePrice: parsedPrice,
-            priceOld: 0,
-            priceNew: 0,
-            priceWholeSale: 0,
-            stock: 0,
-            images: [],
-            attributes: variantAttrValue.length > 0 ? [variantAttrValue[0].attrId] : [],
-            variants: [],
-            deleted: false
-          });
-          parentProduct = createdProd.toObject();
-          productByNameKey.set(parentKey, parentProduct);
-        }
-
-        const newDraftVariant: any = await ProductVariant.create({
-          productId: parentProduct._id,
+        const draftMeta: DraftLineMeta = {
+          parentName,
+          colorLabel: parsedModel.colorLabel || "",
+          colorEnHint: parsedModel.colorEnHint || "",
           sku: finalSku,
-          attributeValue: variantAttrValue,
-          purchasePrice: parsedPrice,
-          priceOld: 0,
-          priceNew: 0,
-          priceWholeSale: 0,
-          stock: 0,
-          status: "active"
-        });
-
-        // Gắn biến thể mới vào mảng Product.variants & Product.attributes để hiển thị chuẩn ở trang Sửa sản phẩm
-        if (variantAttrValue.length > 0) {
-          const attrId = variantAttrValue[0].attrId;
-          const currentAttrs: string[] = Array.isArray(parentProduct.attributes)
-            ? parentProduct.attributes.map(String)
-            : [];
-          if (!currentAttrs.includes(attrId)) currentAttrs.push(attrId);
-
-          const variantSummary = {
-            variantId: newDraftVariant._id,
-            sku: finalSku,
-            attributeValue: variantAttrValue,
-            priceOld: 0,
-            priceNew: 0,
-            priceWholeSale: 0,
-            purchasePrice: parsedPrice,
-            stock: 0,
-            status: true
-          };
-
-          await Product.updateOne(
-            { _id: parentProduct._id },
-            {
-              $set: { attributes: currentAttrs },
-              $push: { variants: variantSummary }
-            }
-          );
-          parentProduct.attributes = currentAttrs;
-          parentProduct.variants = [...(Array.isArray(parentProduct.variants) ? parentProduct.variants : []), variantSummary];
-        }
+          inventoryType: inferredType
+        };
 
         matchedVariant = {
-          ...newDraftVariant.toObject(),
-          productId: parentProduct
+          _id: virtualId,
+          sku: finalSku,
+          isPendingDraft: true,
+          draftMeta,
+          attributeValue: displayColorLabel
+            ? [{ attrId: String(colorAttrDoc?._id || ""), value: displayColorVal, label: displayColorLabel }]
+            : [],
+          purchasePrice: parsedPrice,
+          productId: {
+            name: parentName,
+            inventoryType: inferredType,
+            purchasePrice: parsedPrice
+          }
         };
 
         variantBySku.set(finalSku.toUpperCase(), matchedVariant);
         if (cleanName) variantByTitle.set(normalizeKey(cleanName), matchedVariant);
-        if (variantAttrValue.length > 0) {
-          variantByTitle.set(normalizeKey(`${parentName} ${variantAttrValue[0].label}`), matchedVariant);
-          variantByTitle.set(normalizeKey(`${parentName} ${variantAttrValue[0].value}`), matchedVariant);
+        if (displayColorLabel) {
+          variantByTitle.set(normalizeKey(`${parentName} ${displayColorLabel}`), matchedVariant);
+          if (displayColorVal) variantByTitle.set(normalizeKey(`${parentName} ${displayColorVal}`), matchedVariant);
+          if (parsedModel.colorLabel) {
+            variantByTitle.set(normalizeKey(`${parentName} ${parsedModel.colorLabel}`), matchedVariant);
+          }
         } else {
           variantByTitle.set(normalizeKey(parentName), matchedVariant);
         }
 
-        const pidStr = String(parentProduct._id);
-        const existingDraftEntry = createdDraftMap.get(pidStr);
-        if (existingDraftEntry) {
-          existingDraftEntry.variantCount += 1;
-          if (variantAttrValue[0]?.label) existingDraftEntry.variantLabels.push(variantAttrValue[0].label);
+        const pKey = normalizeKey(parentName);
+        const existingPending = pendingDraftMap.get(pKey);
+        if (existingPending) {
+          existingPending.variantCount += 1;
+          if (displayColorLabel && !existingPending.variantLabels.includes(displayColorLabel)) {
+            existingPending.variantLabels.push(displayColorLabel);
+          }
         } else {
-          createdDraftMap.set(pidStr, {
-            productId: pidStr,
+          pendingDraftMap.set(pKey, {
             name: parentName,
-            sku: parentProduct.sku || finalSku,
+            sku: buildSmartAutoSku(parentName),
             inventoryType: inferredType,
             variantCount: 1,
-            variantLabels: variantAttrValue[0]?.label ? [variantAttrValue[0].label] : []
+            variantLabels: displayColorLabel ? [displayColorLabel] : []
           });
         }
       }
@@ -934,13 +826,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       }
     }
 
-    const createdDrafts = Array.from(createdDraftMap.values());
-    if (createdDrafts.length > 0) {
-      await logAdminAction(
-        req as any,
-        `Import file nhập kho: tự động tạo ${createdDrafts.length} sản phẩm nháp (Tạm ẩn): ${createdDrafts.map((d) => `${d.name} (${d.variantCount} biến thể)`).join(", ")}`
-      );
-    }
+    const pendingDrafts = Array.from(pendingDraftMap.values());
 
     const allParsedImeis = Array.from(seenImeisInFile);
     const existingSet = new Set<string>();
@@ -969,8 +855,10 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
           variantId: String(v._id),
           sku: v.sku || "",
           productName: v.productId?.name || "",
-          fullTitle: `${v.productId?.name || ""}${labels ? " - " + labels : ""}${v.sku ? " (" + v.sku + ")" : ""}`,
+          fullTitle: `${v.productId?.name || ""}${labels ? " - " + labels : ""}${v.sku ? " (" + v.sku + ")" : ""}${v.isPendingDraft ? " [SP mới - tạo khi lưu]" : ""}`,
           trackingType,
+          isPendingDraft: Boolean(v.isPendingDraft),
+          draftMeta: v.draftMeta || undefined,
           identifiers: g.identifiers,
           quantity: g.quantity,
           purchasePrice: g.purchasePrice
@@ -994,7 +882,7 @@ export const parseReceiptCsvPost = async (req: Request, res: Response): Promise<
       message: `Đã nạp ${lines.length} biến thể (${totalQtyCount} sản phẩm${totalImeiCount > 0 ? `, ${totalImeiCount} IMEI` : ""}) từ file!`,
       lines,
       warnings,
-      createdDrafts,
+      pendingDrafts,
       matchedSupplierId,
       detectedSupplierName,
       existingImeis: Array.from(existingSet)
@@ -1031,22 +919,256 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
     const hasInvoice = req.body.hasInvoice === true || req.body.hasInvoice === "true" || req.body.hasInvoice === "on" || req.body.hasInvoice === 1;
     const invoiceNumber = String(req.body.invoiceNumber || "").trim();
 
-    const variantIds = lines.map((l) => l.variantId);
-    if (variantIds.some((id) => !mongoose.isValidObjectId(id)) || new Set(variantIds).size !== variantIds.length) {
-      res.status(400).json({ code: "error", message: "Biến thể sản phẩm bị trùng hoặc không hợp lệ!" });
+    const rawVariantIds = lines.map((l) => String(l.variantId || "").trim());
+    if (new Set(rawVariantIds).size !== rawVariantIds.length) {
+      res.status(400).json({ code: "error", message: "Biến thể sản phẩm bị trùng trong phiếu nhập!" });
       return;
     }
 
-    const variants = await ProductVariant.find({ _id: { $in: variantIds }, status: "active" })
-      .populate("productId", "name inventoryType purchasePrice")
-      .lean();
+    const existingVariantIds: string[] = [];
+    const draftLines: { index: number; line: ReceiptLineInput; meta: DraftLineMeta }[] = [];
 
-    if (variants.length !== variantIds.length) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const vid = String(line.variantId || "").trim();
+      if (vid.startsWith("draft::") && line.draftMeta && String(line.draftMeta.parentName || "").trim()) {
+        draftLines.push({ index: i, line, meta: line.draftMeta });
+      } else if (mongoose.isValidObjectId(vid)) {
+        existingVariantIds.push(vid);
+      } else {
+        res.status(400).json({ code: "error", message: `Biến thể sản phẩm ở dòng ${i + 1} không hợp lệ!` });
+        return;
+      }
+    }
+
+    const existingVariants = existingVariantIds.length > 0
+      ? await ProductVariant.find({ _id: { $in: existingVariantIds }, status: "active" })
+          .populate("productId", "name inventoryType purchasePrice")
+          .lean()
+      : [];
+
+    if (existingVariants.length !== existingVariantIds.length) {
       res.status(400).json({ code: "error", message: "Một số biến thể sản phẩm đã bị xóa hoặc ngưng hoạt động!" });
       return;
     }
 
-    const variantMap = new Map(variants.map((v: any) => [String(v._id), v]));
+    const variantMap = new Map<string, any>(existingVariants.map((v: any) => [String(v._id), v]));
+
+    // Bước kiểm tra TRƯỚC toàn bộ số lượng & IMEI (kể cả dòng nháp) — nếu lỗi sẽ trả về ngay và KHÔNG tạo rác DB!
+    const preCheckImeis = new Set<string>();
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const vid = String(line.variantId || "").trim();
+      const existingVar = variantMap.get(vid);
+      const prodName = existingVar ? existingVar.productId?.name : (line.draftMeta?.parentName || `Dòng ${i + 1}`);
+      const trackingType: "imei" | "quantity" = existingVar
+        ? (existingVar.productId?.inventoryType === "imei" ? "imei" : "quantity")
+        : (line.draftMeta?.inventoryType === "imei" ? "imei" : "quantity");
+
+      if (trackingType === "quantity") {
+        const quantity = Number(line.quantity) || 1;
+        if (quantity < 1) {
+          res.status(400).json({ code: "error", message: "Số lượng nhập phải lớn hơn 0!" });
+          return;
+        }
+      } else {
+        const identifiers = normalizeIdentifiers(line.identifiers);
+        if (identifiers.length === 0) {
+          res.status(400).json({ code: "error", message: `Sản phẩm "${prodName}" yêu cầu nhập danh sách mã IMEI!` });
+          return;
+        }
+        for (const imei of identifiers) {
+          if (preCheckImeis.has(imei)) {
+            res.status(400).json({ code: "error", message: `Mã IMEI "${imei}" bị nhập trùng trong phiếu!` });
+            return;
+          }
+          preCheckImeis.add(imei);
+        }
+      }
+    }
+
+    if (preCheckImeis.size > 0) {
+      const existingImei = await InventoryItem.findOne({
+        identifier: { $in: [...preCheckImeis] },
+        deleted: false
+      }).lean();
+
+      if (existingImei) {
+        res.status(409).json({
+          code: "error",
+          message: `Mã IMEI "${existingImei.identifier}" đã tồn tại trong kho hàng!`
+        });
+        return;
+      }
+    }
+
+    // Mọi kiểm tra đều hợp lệ -> Lúc này MỚI thực sự tạo sản phẩm nháp (status: "inactive") + biến thể màu trong DB
+    const createdDraftProductNames = new Set<string>();
+    if (draftLines.length > 0) {
+      const allProducts: any[] = await Product.find({ deleted: false })
+        .select("_id name sku inventoryType purchasePrice attributes variants status")
+        .lean();
+      const productByNameKey = new Map<string, any>();
+      for (const p of allProducts) {
+        const pk = normalizeLookupKey(p.name || "");
+        if (pk && !productByNameKey.has(pk)) productByNameKey.set(pk, p);
+      }
+
+      let colorAttrDoc: any = await AttributeProduct.findOne({
+        deleted: false,
+        $or: [{ type: "color" }, { name: /màu/i }, { name: /color/i }]
+      });
+
+      const resolveOrCreateColorOption = async (colorLabel: string, colorEnHint: string) => {
+        if (!colorAttrDoc) {
+          colorAttrDoc = await AttributeProduct.create({
+            name: "Màu sắc",
+            type: "color",
+            options: [],
+            search: "mau sac",
+            deleted: false
+          });
+        }
+        const options: any[] = Array.isArray(colorAttrDoc.options) ? colorAttrDoc.options : [];
+        const normVi = normalizeLookupKey(colorLabel);
+        const normEn = normalizeLookupKey(colorEnHint);
+
+        let opt = options.find((o) => normalizeLookupKey(o.label) === normVi || normalizeLookupKey(o.value) === normVi);
+        if (!opt && normEn) {
+          opt = options.find((o) => normalizeLookupKey(o.value) === normEn);
+        }
+        if (!opt) {
+          const baseValSlug =
+            slugify((colorEnHint || colorLabel).replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
+            `color-${Date.now()}`;
+          let finalVal = baseValSlug;
+          if (options.some((o) => normalizeLookupKey(o.value) === normalizeLookupKey(finalVal))) {
+            finalVal = `${baseValSlug}-${options.length + 1}`;
+          }
+          opt = { label: colorLabel, value: finalVal };
+          colorAttrDoc.options.push(opt);
+          await colorAttrDoc.save();
+        }
+        return {
+          attrId: String(colorAttrDoc._id),
+          value: String(opt.value),
+          label: String(opt.label)
+        };
+      };
+
+      for (const item of draftLines) {
+        const { line, meta } = item;
+        const parentName = String(meta.parentName || "").trim();
+        const inferredType: "imei" | "quantity" = meta.inventoryType === "imei" ? "imei" : "quantity";
+        const unitPrice = Number(line.purchasePrice) >= 0 ? Number(line.purchasePrice) : 0;
+
+        const variantAttrValue: { attrId: string; value: string; label: string }[] = [];
+        if (meta.colorLabel && String(meta.colorLabel).trim()) {
+          const colorOpt = await resolveOrCreateColorOption(
+            String(meta.colorLabel).trim(),
+            String(meta.colorEnHint || "").trim()
+          );
+          variantAttrValue.push(colorOpt);
+        }
+
+        let finalSku = String(meta.sku || "").trim().toUpperCase() || buildSmartAutoSku(`${parentName} ${meta.colorLabel || ""}`);
+        if (await ProductVariant.exists({ sku: finalSku })) {
+          finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
+        }
+
+        const parentKey = normalizeLookupKey(parentName);
+        let parentProduct: any = productByNameKey.get(parentKey) || null;
+
+        if (!parentProduct) {
+          const baseSlug =
+            slugify(parentName.replace(/đ/g, "d").replace(/Đ/g, "D"), { lower: true, strict: true }) ||
+            `sp-${Date.now()}`;
+          const existingSlug = await Product.exists({ slug: baseSlug });
+          const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
+          const searchStr = slugify(parentName, { replacement: " ", lower: true });
+          const parentSku = buildSmartAutoSku(parentName);
+
+          const createdProd: any = await Product.create({
+            name: parentName,
+            slug: finalSlug,
+            search: searchStr,
+            sku: parentSku,
+            status: "inactive", // Tạm dừng — chưa hiện lên storefront cho tới khi bổ sung ảnh & giá bán
+            inventoryType: inferredType,
+            purchasePrice: unitPrice,
+            priceOld: 0,
+            priceNew: 0,
+            priceWholeSale: 0,
+            stock: 0,
+            images: [],
+            attributes: variantAttrValue.length > 0 ? [variantAttrValue[0].attrId] : [],
+            variants: [],
+            deleted: false
+          });
+          parentProduct = createdProd.toObject();
+          productByNameKey.set(parentKey, parentProduct);
+          createdDraftProductNames.add(parentName);
+        }
+
+        const newDraftVariant: any = await ProductVariant.create({
+          productId: parentProduct._id,
+          sku: finalSku,
+          attributeValue: variantAttrValue,
+          purchasePrice: unitPrice,
+          priceOld: 0,
+          priceNew: 0,
+          priceWholeSale: 0,
+          stock: 0,
+          status: "active"
+        });
+
+        if (variantAttrValue.length > 0) {
+          const attrId = variantAttrValue[0].attrId;
+          const currentAttrs: string[] = Array.isArray(parentProduct.attributes)
+            ? parentProduct.attributes.map(String)
+            : [];
+          if (!currentAttrs.includes(attrId)) currentAttrs.push(attrId);
+
+          const variantSummary = {
+            variantId: newDraftVariant._id,
+            sku: finalSku,
+            attributeValue: variantAttrValue,
+            priceOld: 0,
+            priceNew: 0,
+            priceWholeSale: 0,
+            purchasePrice: unitPrice,
+            stock: 0,
+            status: true
+          };
+
+          await Product.updateOne(
+            { _id: parentProduct._id },
+            {
+              $set: { attributes: currentAttrs },
+              $push: { variants: variantSummary }
+            }
+          );
+          parentProduct.attributes = currentAttrs;
+          parentProduct.variants = [...(Array.isArray(parentProduct.variants) ? parentProduct.variants : []), variantSummary];
+        }
+
+        const materializedVariant = {
+          ...newDraftVariant.toObject(),
+          productId: parentProduct
+        };
+        const realVid = String(newDraftVariant._id);
+        line.variantId = realVid;
+        variantMap.set(realVid, materializedVariant);
+      }
+
+      if (createdDraftProductNames.size > 0) {
+        await logAdminAction(
+          req as any,
+          `Tự động tạo ${createdDraftProductNames.size} sản phẩm nháp (Tạm dừng) khi lập phiếu nhập kho: ${Array.from(createdDraftProductNames).join(", ")}`
+        );
+      }
+    }
+
     const inventoryRows: Array<Record<string, unknown>> = [];
     const receiptItems: Array<any> = [];
     const identifiersInReceipt = new Set<string>();
@@ -1059,10 +1181,6 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
 
       if (trackingType === "quantity") {
         const quantity = Number(line.quantity) || 1;
-        if (quantity < 1) {
-          res.status(400).json({ code: "error", message: "Số lượng nhập phải lớn hơn 0!" });
-          return;
-        }
         const totalPrice = quantity * purchasePrice;
         receiptItems.push({
           productId: product._id,
@@ -1081,20 +1199,9 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
           purchasePrice
         });
       } else {
-        // Hàng IMEI
         const identifiers = normalizeIdentifiers(line.identifiers);
-        if (identifiers.length === 0) {
-          res.status(400).json({ code: "error", message: `Sản phẩm "${product.name}" yêu cầu nhập danh sách mã IMEI!` });
-          return;
-        }
-
         for (const imei of identifiers) {
-          if (identifiersInReceipt.has(imei)) {
-            res.status(400).json({ code: "error", message: `Mã IMEI "${imei}" bị nhập trùng trong phiếu!` });
-            return;
-          }
           identifiersInReceipt.add(imei);
-
           inventoryRows.push({
             productId: product._id,
             variantId: variant._id,
@@ -1116,22 +1223,6 @@ export const createReceiptPost = async (req: Request, res: Response): Promise<vo
           totalPrice,
           identifiers
         });
-      }
-    }
-
-    // Kiểm tra IMEI đã tồn tại trong database chưa
-    if (identifiersInReceipt.size > 0) {
-      const existingImei = await InventoryItem.findOne({
-        identifier: { $in: [...identifiersInReceipt] },
-        deleted: false
-      }).lean();
-
-      if (existingImei) {
-        res.status(409).json({
-          code: "error",
-          message: `Mã IMEI "${existingImei.identifier}" đã tồn tại trong kho hàng!`
-        });
-        return;
       }
     }
 
