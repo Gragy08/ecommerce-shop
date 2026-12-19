@@ -113,7 +113,7 @@ block main
             h4.card-title.mb-0 In hóa đơn: #{order.code}
             span.badge.bg-success Đã hoàn tất
           .d-flex.align-items-center.flex-wrap.gap-2
-            if order.totalImeiCount > 0
+            if order.orderType === 'wholesale' && order.totalImeiCount > 0
               .form-check.form-switch.mb-0.me-2
                 input#toggleImeiBarcodes.form-check-input(type="checkbox" checked)
                 label.form-check-label.small.fw-semibold(for="toggleImeiBarcodes") In kèm mã vạch IMEI
@@ -229,7 +229,7 @@ block main
                     .fw-semibold #{item.name}
                     if item.variant && item.variant.length > 0
                       small.text-muted.d-block #{item.variant.join(' | ')}
-                    if item.imeiBarcodes && item.imeiBarcodes.length > 0
+                    if order.orderType === 'wholesale' && item.imeiBarcodes && item.imeiBarcodes.length > 0
                       .mt-1.p-2.border.rounded.bg-light
                         span.small.fw-bold.d-block.mb-1 Danh sách IMEI xuất kho (#{item.imeiBarcodes.length}):
                         .imei-barcode-wrap.d-flex.flex-wrap.gap-2
@@ -370,7 +370,7 @@ block main
                 .fw-bold(style="font-size: 12px;") #{item.name}
                 if item.variant && item.variant.length > 0
                   div(style="font-size: 10.5px;") #{item.variant.join(' | ')}
-                if item.imeiBarcodes && item.imeiBarcodes.length > 0
+                if order.orderType === 'wholesale' && item.imeiBarcodes && item.imeiBarcodes.length > 0
                   .imei-barcode-wrap.mt-1
                     div(style="font-size: 10px; font-weight: 700;") IMEI (#{item.imeiBarcodes.length}):
                     each bc in item.imeiBarcodes
